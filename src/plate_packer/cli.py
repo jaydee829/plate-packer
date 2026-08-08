@@ -276,6 +276,7 @@ def pack_command(
     budget_s = cfg.improve_budget_s if budget is None else budget
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
+    consolidation_line = None
     if budget_s > 0:
         res_improve = improve(
             masks,
@@ -294,6 +295,7 @@ def pack_command(
             safety_grid=cfg.safety_grid,
             edge_contact_weight=cfg.edge_contact_weight,
             nest_alpha=cfg.nest_alpha,
+            consolidate=cfg.consolidate,
             ordering=cfg.ordering,
             boundary_pieces=full_masks if cfg.support_aware else None,
             validate=False,
@@ -307,6 +309,11 @@ def pack_command(
             f"{res_improve.improvements} improvements, "
             f"fitness {res_improve.fitness_initial:.4f} -> {res_improve.fitness_final:.4f}"
         )
+        if cfg.consolidate:
+            n = res_improve.plates_dropped
+            consolidation_line = (
+                f"consolidation: dropped {n} plate(s)" if n else "consolidation: no plates dropped"
+            )
     elif cfg.support_aware:
         prerot, bound = [], []
         for i in range(len(masks)):
@@ -362,6 +369,8 @@ def pack_command(
     # is visible even if a downstream export/verify stage fails on a large job.
     if improve_line:
         typer.echo(improve_line)
+    if consolidation_line:
+        typer.echo(consolidation_line)
 
     # Stage 4: exact transforms + export. When support-aware, the placement
     # anchor (row, col) lives in the FULL-shadow frame (rotate_pair's shared
