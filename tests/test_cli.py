@@ -602,6 +602,8 @@ def test_pack_consolidation_report_line(tmp_path, toml, expect_line):
     )
     assert result.exit_code == 0, result.output
     assert ("consolidation:" in result.output) is expect_line
+    report = (tmp_path / "out" / "report.txt").read_text(encoding="utf-8")
+    assert ("consolidation:" in report) is expect_line
 
 
 def test_pack_budget0_has_no_consolidation_line(tmp_path):

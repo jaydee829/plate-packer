@@ -90,13 +90,15 @@ through the pass; fitness is recomputed on the consolidated placements; the
 winner is `max` by `(−plate_count, fitness)`.
 
 - `fitness_initial` remains the seed candidate's value — now its
-  post-consolidation value, so the anytime guarantee
-  `fitness_final ≥ fitness_initial` still holds (the seed is in the
-  candidate set, and every candidate is consolidated uniformly).
-- The fitness interaction is benign and one-directional: a successful round
-  removes a low-fill plate and raises other fills, which strictly increases
-  Falkenauer (mean squared fill over fewer plates). Consolidation never
-  lowers a candidate's fitness (a failed pass returns it unchanged).
+  post-consolidation value. The anytime guarantee that survives is
+  per-candidate, not cross-candidate: consolidation never lowers a given
+  candidate's own fitness (a failed pass returns it unchanged; a successful
+  round removes a low-fill plate and raises other fills, which strictly
+  increases Falkenauer). It does NOT follow that
+  `fitness_final ≥ fitness_initial` — selection is plate-count-first, so a
+  fewer-plates candidate can win with lower raw Falkenauer than the seed or
+  another rival. The guarantee that does hold across the whole call: the
+  returned solution's plate count is ≤ the seed's.
 - The coarse search loop is untouched — no consolidation inside
   `eval_coarse` (user-rejected: cost and entanglement for coarse-res results
   that may not survive fine re-pack).

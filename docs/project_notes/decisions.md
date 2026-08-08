@@ -395,7 +395,7 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - Ejection chains (move earlier pieces to make room) → that is the improve loop's job; deferred escalation if realized-coarse slack under-delivers.
 
 **Consequences:**
-- Plate count becomes the explicit primary objective at selection time (per settled design decision #4); fitness_final can drop only in exchange for fewer plates, and never below fitness_initial (seed is in the candidate set, consolidated uniformly; successful drops strictly raise Falkenauer).
+- Plate count becomes the explicit primary objective at selection time (per settled design decision #4). Consolidating a given candidate never lowers that candidate's own Falkenauer (it only ever moves pieces onto plates that already exist). But cross-candidate selection is plate-count-first, so fitness_final MAY be lower than fitness_initial when a fewer-plates candidate wins over a higher-fitness rival — plate count is the primary objective, fitness only breaks ties within equal plate counts (see `improve()` docstring and `test_improve_consolidate_on_prefers_fewer_plates_over_higher_fitness`).
 - Spec: `docs/superpowers/specs/2026-08-08-last-plate-consolidation-design.md` (includes the tightness theorem and its converse pin test).
 
 ## Usage Tips

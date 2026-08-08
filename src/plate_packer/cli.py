@@ -408,6 +408,8 @@ def pack_command(
     lines.append(f"{len(piece_files)} pieces -> {len(plate_files)} plate(s)")
     if improve_line:
         lines.append(improve_line)
+    if consolidation_line:
+        lines.append(consolidation_line)
     report = "\n".join(lines)
     (Path(out_dir) / "report.txt").write_text(report + "\n", encoding="utf-8")
 
