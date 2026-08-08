@@ -13,6 +13,7 @@ import numpy as np
 from plate_packer.angles import angle_candidates
 from plate_packer.loading import conservative_downsample
 from plate_packer.packer import Placement, _fits, contact_first, pack, rotate_mask, seed_order
+from plate_packer.packer import consolidate as _consolidate
 
 SHAKE_AFTER = 20
 SHAKE_MOVES = 4
@@ -28,6 +29,7 @@ class ImproveResult:
     fitness_initial: float  # fine fitness of the difficulty-seed order
     fitness_final: float  # best fine fitness among {seed} U beam
     beam: list = field(default_factory=list)  # (coarse_fit, fine_fit, n_plates) per survivor
+    plates_dropped: int = 0  # by the consolidation pass, for the returned winner
 
 
 def plate_fills(placements, piece_px, usable_px) -> list[float]:
@@ -210,6 +212,7 @@ def improve(
     safety_grid=0,
     edge_contact_weight=1.0,
     nest_alpha=0.0,
+    consolidate=False,
     ordering="difficulty",
     boundary_pieces=None,
     validate=True,
@@ -267,6 +270,11 @@ def improve(
 
     nest_alpha is forwarded to every internal pack() call (coarse and fine):
     the raft-fusion nesting blend, see pack().
+
+    consolidate=True runs the last-plate consolidation pass (ADR-017) on
+    every fine candidate and selects the winner by plate count first,
+    fitness second; plates_dropped reports the winner's drops. Off (default)
+    preserves pure fitness selection.
     """
     choose = choose or contact_first
     rng = np.random.default_rng(seed)
@@ -407,25 +415,59 @@ def improve(
         realized_fit = falkenauer(plate_fills(realized, fine_piece_px, fine_usable))
         return [(repack_res, repack_fit), (realized, realized_fit)]
 
-    seed_cands = fine_candidates(seed_ord)
-    fitness_initial = seed_cands[0][1]  # seed fine re-pack: the never-worsens baseline
+    def _post(cands):
+        # Consolidation applies uniformly to every fine candidate; fitness is
+        # recomputed on the consolidated placements. (plates, fitness, drops)
+        out = []
+        for res, fit in cands:
+            drops = 0
+            if consolidate:
+                res, drops = _consolidate(
+                    res,
+                    fine_prerot,
+                    fine_bound,
+                    empty_fine,
+                    choose=choose,
+                    edge_weight=edge_contact_weight,
+                    # Single-mask path (boundary off) never has fused pieces,
+                    # so a nonzero alpha would normalize contact scores away
+                    # from pack()'s raw-count scoring for no benefit.
+                    nest_alpha=nest_alpha if fine_bound is not None else 0.0,
+                )
+                if drops:
+                    fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))
+            out.append((res, fit, drops))
+        return out
 
-    all_cands = list(seed_cands)
+    seed_post = _post(fine_candidates(seed_ord))
+    fitness_initial = seed_post[0][1]  # seed fine re-pack (consolidated): the baseline
+
+    # Knob off must preserve today's pure-fitness selection byte-for-byte;
+    # plate-count-first ranking exists only when consolidation is active.
+    key = (lambda c: (-(max(p.plate for p in c[0]) + 1), c[1])) if consolidate else (lambda c: c[1])
+
+    all_cands = list(seed_post)
     beam_out = []
     for coarse_fit, order in beam_list:
         # The seed is pre-seeded into the beam, so reuse its already-computed
         # fine candidates instead of re-running a (minutes-long) fine pack.
         if order == seed_ord:
-            cands = seed_cands
+            cands = seed_post
         else:
-            cands = fine_candidates(order)
+            cands = _post(fine_candidates(order))
             all_cands.extend(cands)
-        best_res, best_fit = max(cands, key=lambda c: c[1])
+        best_res, best_fit, _ = max(cands, key=key)
         beam_out.append((coarse_fit, best_fit, max(p.plate for p in best_res) + 1))
 
-    placements, fitness_final = max(all_cands, key=lambda c: c[1])
+    placements, fitness_final, plates_dropped = max(all_cands, key=key)
     beam_out.sort(key=lambda t: -t[1])
 
     return ImproveResult(
-        placements, evaluations, improvements, fitness_initial, fitness_final, beam_out
+        placements,
+        evaluations,
+        improvements,
+        fitness_initial,
+        fitness_final,
+        beam_out,
+        plates_dropped,
     )

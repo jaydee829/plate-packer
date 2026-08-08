@@ -5,6 +5,7 @@ from itertools import pairwise
 import numpy as np
 import pytest
 
+import plate_packer.improve as improve_mod
 from plate_packer.angles import angle_candidates
 from plate_packer.improve import (
     ImproveResult,
@@ -522,3 +523,45 @@ def test_improve_nest_alpha_pure_nesting_affects_placement():
     # Verify anytime guarantee: fitness never worsens
     assert res_nest.fitness_final >= res_nest.fitness_initial
     assert res_contact.fitness_final >= res_contact.fitness_initial
+
+
+def test_improve_consolidate_calls_pass_once_per_candidate(monkeypatch):
+    """Plumbing: with the knob on, the consolidation pass runs on every fine
+    candidate (budget 0 -> seed's fine re-pack + realized-coarse = 2 calls);
+    with it off, never. The fake is identity, so results are unchanged."""
+    calls = []
+
+    def fake(placements, *args, **kwargs):
+        calls.append(1)
+        return placements, 0
+
+    monkeypatch.setattr(improve_mod, "_consolidate", fake)
+    pieces = [np.ones((10, 8), np.uint8), np.ones((10, 6), np.uint8)]
+    improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True)
+    assert len(calls) == 2
+    calls.clear()
+    improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=False)
+    assert calls == []
+
+
+def test_improve_consolidate_selects_by_plate_count_first(monkeypatch):
+    """Selection: a fake that 'consolidates' only the second candidate (all
+    pieces to plate 0) must win even against a higher-fitness rival, and its
+    drop count surfaces in ImproveResult.plates_dropped."""
+    n = {"i": 0}
+
+    def fake(placements, *args, **kwargs):
+        n["i"] += 1
+        if n["i"] == 2:
+            squashed = [Placement(p.piece, 0, p.row, p.col, p.angle, p.contact) for p in placements]
+            return squashed, 1
+        return placements, 0
+
+    monkeypatch.setattr(improve_mod, "_consolidate", fake)
+    # Two pieces that genuinely spill to 2 plates so an unconsolidated
+    # candidate can never be 1-plate on its own:
+    pieces = [np.ones((10, 18), np.uint8), np.ones((10, 18), np.uint8)]
+    res = improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True)
+    assert max(p.plate for p in res.placements) == 0
+    assert res.plates_dropped == 1
+    assert res.fitness_final >= res.fitness_initial
