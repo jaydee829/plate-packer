@@ -18,7 +18,9 @@ class Placement:
     row: int  # anchor (top-left) of the rotated mask on the plate
     col: int
     angle: float  # degrees CCW
-    contact: float = 0.0  # chosen anchor's contact score (0.0 under bottom_left)
+    # chosen anchor's placement score: raw contact pixels when nest_alpha == 0,
+    # the (1-a)*contact + a*nest blend when nest_alpha > 0, 0.0 under bottom_left
+    contact: float = 0.0
 
 
 def pack(

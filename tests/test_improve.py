@@ -418,3 +418,24 @@ def test_improve_output_in_bounds_and_collision_free_nondivisible_plate():
         plate = occ.setdefault(p.plate, np.zeros((10, 10), np.uint8))
         plate[p.row : p.row + m.shape[0], p.col : p.col + m.shape[1]] += m
     assert all(plate.max() <= 1 for plate in occ.values())
+
+
+def test_improve_threads_nest_alpha_smoke():
+    """nest_alpha reaches both internal pack() calls: a fused pair improves
+    (or at minimum never worsens) under pure nesting score. Guards against
+    the knob being accepted but dropped before pack()."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1
+    b_body = np.zeros((20, 20), np.uint8)
+    b_body[:, :4] = 1
+    res = improve(
+        [a_body, b_body],
+        (20, 60),
+        budget_s=0.0,  # seed order only: deterministic, fast
+        boundary_pieces=[full, full],
+        nest_alpha=1.0,
+    )
+    assert res.fitness_final >= res.fitness_initial
+    # pure nest stacks the fused pair onto one plate
+    assert max(p.plate for p in res.placements) == 0

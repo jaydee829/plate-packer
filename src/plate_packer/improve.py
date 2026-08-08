@@ -209,6 +209,7 @@ def improve(
     min_edge_frac=0.1,
     safety_grid=0,
     edge_contact_weight=1.0,
+    nest_alpha=0.0,
     ordering="difficulty",
     boundary_pieces=None,
     validate=True,
@@ -263,6 +264,9 @@ def improve(
     to two-mask collision (body-body for inter-piece, full-plate for the
     border/margins), same as `pack(..., boundary=)`. When None (default),
     behavior is single-mask and unchanged.
+
+    nest_alpha is forwarded to every internal pack() call (coarse and fine):
+    the raft-fusion nesting blend, see pack().
     """
     choose = choose or contact_first
     rng = np.random.default_rng(seed)
@@ -339,6 +343,7 @@ def improve(
             order=order,
             validate=False,
             edge_weight=edge_contact_weight,
+            nest_alpha=nest_alpha,
         )
         return result, falkenauer(plate_fills(result, coarse_piece_px, coarse_usable))
 
@@ -387,6 +392,7 @@ def improve(
             order=order,
             validate=False,
             edge_weight=edge_contact_weight,
+            nest_alpha=nest_alpha,
         )
         return result, falkenauer(plate_fills(result, fine_piece_px, fine_usable))
 
