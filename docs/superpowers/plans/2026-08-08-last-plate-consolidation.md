@@ -59,7 +59,7 @@ Field, after `nest_alpha`:
 Loader, after the `nest_alpha=` entry:
 
 ```python
-        consolidate=bool(packing.get("consolidate", PackConfig.consolidate)),
+consolidate = (bool(packing.get("consolidate", PackConfig.consolidate)),)
 ```
 
 No `_validate` clause (bool knob, like `support_aware`).
@@ -255,7 +255,9 @@ def consolidate(
             body = prerotated[p.piece][p.angle]
             full = fullvars[p.piece][p.angle]
             if fused[p.piece]:
-                body_g[p.plate][p.row : p.row + body.shape[0], p.col : p.col + body.shape[1]] |= body
+                body_g[p.plate][p.row : p.row + body.shape[0], p.col : p.col + body.shape[1]] |= (
+                    body
+                )
                 fused_full_g[p.plate][
                     p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]
                 ] |= full
@@ -263,9 +265,9 @@ def consolidate(
                 full_nf_g[p.plate][
                     p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]
                 ] |= full
-            full_all_g[p.plate][
-                p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]
-            ] |= full
+            full_all_g[p.plate][p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]] |= (
+                full
+            )
         moved = []
         for p in movers:
             rings = (
@@ -302,13 +304,11 @@ def consolidate(
             full = fullvars[p.piece][angle]
             if fused[p.piece]:
                 body_g[plate_idx][row : row + body.shape[0], col : col + body.shape[1]] |= body
-                fused_full_g[plate_idx][
-                    row : row + full.shape[0], col : col + full.shape[1]
-                ] |= full
+                fused_full_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= (
+                    full
+                )
             else:
-                full_nf_g[plate_idx][
-                    row : row + full.shape[0], col : col + full.shape[1]
-                ] |= full
+                full_nf_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
             full_all_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
             moved.append(Placement(p.piece, plate_idx, row, col, angle, score))
         current = sorted(keep + moved, key=lambda p: p.piece)
@@ -398,9 +398,7 @@ def test_improve_consolidate_selects_by_plate_count_first(monkeypatch):
     def fake(placements, *args, **kwargs):
         n["i"] += 1
         if n["i"] == 2:
-            squashed = [
-                Placement(p.piece, 0, p.row, p.col, p.angle, p.contact) for p in placements
-            ]
+            squashed = [Placement(p.piece, 0, p.row, p.col, p.angle, p.contact) for p in placements]
             return squashed, 1
         return placements, 0
 
@@ -450,62 +448,64 @@ from plate_packer.packer import ..., consolidate as _consolidate
 Selection block — replace lines 410-431 region as follows (keep `fine_candidates` itself unchanged):
 
 ```python
-    seed_cands = fine_candidates(seed_ord)
+seed_cands = fine_candidates(seed_ord)
 
-    def _post(cands):
-        # Consolidation applies uniformly to every fine candidate; fitness is
-        # recomputed on the consolidated placements. (plates, fitness, drops)
-        out = []
-        for res, fit in cands:
-            drops = 0
-            if consolidate:
-                res, drops = _consolidate(
-                    res,
-                    fine_prerot,
-                    fine_bound,
-                    empty_fine,
-                    choose=choose,
-                    edge_weight=edge_contact_weight,
-                    nest_alpha=nest_alpha,
-                )
-                if drops:
-                    fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))
-            out.append((res, fit, drops))
-        return out
 
-    seed_post = _post(seed_cands)
-    fitness_initial = seed_post[0][1]  # seed fine re-pack (consolidated): the baseline
+def _post(cands):
+    # Consolidation applies uniformly to every fine candidate; fitness is
+    # recomputed on the consolidated placements. (plates, fitness, drops)
+    out = []
+    for res, fit in cands:
+        drops = 0
+        if consolidate:
+            res, drops = _consolidate(
+                res,
+                fine_prerot,
+                fine_bound,
+                empty_fine,
+                choose=choose,
+                edge_weight=edge_contact_weight,
+                nest_alpha=nest_alpha,
+            )
+            if drops:
+                fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))
+        out.append((res, fit, drops))
+    return out
 
-    # Knob off must preserve today's pure-fitness selection byte-for-byte;
-    # plate-count-first ranking exists only when consolidation is active.
-    if consolidate:
-        key = lambda c: (-(max(p.plate for p in c[0]) + 1), c[1])  # noqa: E731
+
+seed_post = _post(seed_cands)
+fitness_initial = seed_post[0][1]  # seed fine re-pack (consolidated): the baseline
+
+# Knob off must preserve today's pure-fitness selection byte-for-byte;
+# plate-count-first ranking exists only when consolidation is active.
+if consolidate:
+    key = lambda c: (-(max(p.plate for p in c[0]) + 1), c[1])  # noqa: E731
+else:
+    key = lambda c: c[1]  # noqa: E731
+
+all_cands = list(seed_post)
+beam_out = []
+for coarse_fit, order in beam_list:
+    if order == seed_ord:
+        cands = seed_post
     else:
-        key = lambda c: c[1]  # noqa: E731
+        cands = _post(fine_candidates(order))
+        all_cands.extend(cands)
+    best_res, best_fit, _ = max(cands, key=key)
+    beam_out.append((coarse_fit, best_fit, max(p.plate for p in best_res) + 1))
 
-    all_cands = list(seed_post)
-    beam_out = []
-    for coarse_fit, order in beam_list:
-        if order == seed_ord:
-            cands = seed_post
-        else:
-            cands = _post(fine_candidates(order))
-            all_cands.extend(cands)
-        best_res, best_fit, _ = max(cands, key=key)
-        beam_out.append((coarse_fit, best_fit, max(p.plate for p in best_res) + 1))
+placements, fitness_final, plates_dropped = max(all_cands, key=key)
+beam_out.sort(key=lambda t: -t[1])
 
-    placements, fitness_final, plates_dropped = max(all_cands, key=key)
-    beam_out.sort(key=lambda t: -t[1])
-
-    return ImproveResult(
-        placements,
-        evaluations,
-        improvements,
-        fitness_initial,
-        fitness_final,
-        beam_out,
-        plates_dropped,
-    )
+return ImproveResult(
+    placements,
+    evaluations,
+    improvements,
+    fitness_initial,
+    fitness_final,
+    beam_out,
+    plates_dropped,
+)
 ```
 
 Notes for the implementer:
@@ -561,8 +561,18 @@ def test_pack_threads_consolidate_to_improve(tmp_path, monkeypatch):
     monkeypatch.setattr(cli_mod, "improve", spy)
     result = CliRunner().invoke(
         app,
-        ["pack", str(stl_dir), "--config", str(cfg), "--footprints-dir", str(tmp_path / "fp"),
-         "--out", str(tmp_path / "out"), "--budget", "1"],
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "1",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert seen["consolidate"] is False
@@ -582,8 +592,18 @@ def test_pack_consolidation_report_line(tmp_path, toml, expect_line):
     cfg.write_text(toml, encoding="utf-8")
     result = CliRunner().invoke(
         app,
-        ["pack", str(stl_dir), "--config", str(cfg), "--footprints-dir", str(tmp_path / "fp"),
-         "--out", str(tmp_path / "out"), "--budget", "1"],
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "1",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert ("consolidation:" in result.output) is expect_line
@@ -594,8 +614,16 @@ def test_pack_budget0_has_no_consolidation_line(tmp_path):
     _write_pieces(stl_dir, 2)
     result = CliRunner().invoke(
         app,
-        ["pack", str(stl_dir), "--footprints-dir", str(tmp_path / "fp"),
-         "--out", str(tmp_path / "out"), "--budget", "0"],
+        [
+            "pack",
+            str(stl_dir),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "0",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert "consolidation:" not in result.output
@@ -615,7 +643,7 @@ Expected: FAIL — `KeyError: 'consolidate'` and missing line.
 In the `improve(...)` call, after `nest_alpha=cfg.nest_alpha,`:
 
 ```python
-            consolidate=cfg.consolidate,
+consolidate = (cfg.consolidate,)
 ```
 
 In the summary block after `improve_line = (...)` is built, extend it (keep one echo path; simplest is a second variable echoed right after `improve_line`):
