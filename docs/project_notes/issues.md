@@ -12,6 +12,12 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-08-08 - NEST-SCORING: Alpha-blended nesting-aware contact scoring (ADR-016, PR #12)
+- **Status**: Completed, awaiting baseline + merge
+- **Description**: Greedy now *seeks* ADR-015 nesting: anchor score on the raft-fusion path = `(1−α)·contact/ring_sum + α·nest/full_sum`, α = `packing.nest_alpha` (config default 0.5, library default 0.0, validated [0,1] in config AND `pack()` — guard protects `contact_first`'s −1.0 illegal-anchor sentinel). Nest term = `nest_map` FFT of candidate FULL vs fourth per-plate grid (union of placed fused fulls) = legal shared area at legal anchors. α=0 fast-paths to raw contact scoring. Attraction-field fix: non-fused candidates attract to `full_all | border` (their real legal boundary — raft-edge hugging now earns contact; applies at every α, so mixed-plate layouts can shift even at α=0). Threaded through improve() (both internal packs) + CLI. Legality expressions untouched (verified byte-identical in final review). Spec: `docs/superpowers/specs/2026-08-08-nesting-aware-contact-scoring-design.md`.
+- **URL**: https://github.com/jaydee829/plate-packer/pull/12
+- **Notes**: 7-task SDD; per-task review catches: stale nest_map test ids + missing partial-overlap coverage; plan's attraction fixture non-discriminating (body touched full edge — moved mid-raft); α-domain guard; weak improve threading test (replaced with mutation-verified kwarg-capture + behavioral col assert); Task-7 docs commit clobbered ADR-015 (restored verbatim, additions-only verified). Auto-review: no correctness findings. **Baseline TBD** (fill in at merge): 30-piece Tome at α=0.5 vs 4 plates / 54.5/66.5/55.2/13.8%; sweep α ∈ {0.25,0.5,0.75,1.0} if plate 4 persists. Watch: `_move_targeted_swap` consumes the blended contact field under α>0 (coherent within-run; glance at behavior during baseline). Next after this: last-plate consolidation pass.
+
 ### 2026-08-08 - RAFT-FUSION: Gated body-over-raft nesting (ADR-015, PR #10)
 - **Status**: Completed, merged
 - **Description**: Fused pieces (gate-accepted cut) may nest bodies over each other's rafts; non-fused stay strict full-shadow. Fused ⇔ body ≠ full, derived in `_pack_bounded` (three grids, no API changes). `support_cut_cap_mm` default 3.0, enforced against legacy caches at pack time (`cut_z_mm > cap` ⇒ stale). Spec: `docs/superpowers/specs/2026-08-08-raft-fusion-packing-design.md`.
