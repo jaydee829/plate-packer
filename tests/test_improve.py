@@ -420,22 +420,105 @@ def test_improve_output_in_bounds_and_collision_free_nondivisible_plate():
     assert all(plate.max() <= 1 for plate in occ.values())
 
 
-def test_improve_threads_nest_alpha_smoke():
-    """nest_alpha reaches both internal pack() calls: a fused pair improves
-    (or at minimum never worsens) under pure nesting score. Guards against
-    the knob being accepted but dropped before pack()."""
+def test_improve_nest_alpha_kwarg_reaches_all_pack_calls(monkeypatch):
+    """Monkeypatch pack() to verify nest_alpha kwarg reaches ALL internal calls.
+    Guards against the parameter being accepted in the signature but dropped
+    before one of the two internal pack() calls (coarse or fine)."""
+    from plate_packer import improve as improve_module
+
+    captured_kwargs = []
+    original_pack = improve_module.pack
+
+    def spy_pack(*args, **kwargs):
+        captured_kwargs.append(kwargs.copy())
+        return original_pack(*args, **kwargs)
+
+    monkeypatch.setattr(improve_module, "pack", spy_pack)
+
     full = np.ones((20, 20), np.uint8)
     a_body = np.zeros((20, 20), np.uint8)
     a_body[:, 16:] = 1
     b_body = np.zeros((20, 20), np.uint8)
     b_body[:, :4] = 1
-    res = improve(
+
+    nest_alpha_test_value = 0.7
+    improve(
         [a_body, b_body],
         (20, 60),
-        budget_s=0.0,  # seed order only: deterministic, fast
+        budget_s=0.0,  # forces seed's fine_candidates path
+        boundary_pieces=[full, full],
+        nest_alpha=nest_alpha_test_value,
+    )
+
+    # At budget_s=0.0, seed's fine_candidates() calls both fine_pack() and
+    # eval_coarse() (see improve.py:354, 399-410), so >= 2 pack calls expected.
+    assert len(captured_kwargs) >= 2, f"Expected >= 2 pack calls, got {len(captured_kwargs)}"
+
+    # Verify nest_alpha reaches every pack() call with correct value
+    for i, kw in enumerate(captured_kwargs):
+        assert "nest_alpha" in kw, f"Call {i}: nest_alpha missing from kwargs"
+        assert kw["nest_alpha"] == nest_alpha_test_value, (
+            f"Call {i}: nest_alpha={kw['nest_alpha']}, expected {nest_alpha_test_value}"
+        )
+
+
+def test_improve_nest_alpha_pure_nesting_affects_placement():
+    """Pure nesting score (nest_alpha=1.0, edge_contact_weight=0.0) produces
+    measurably different placement scores than contact-only, demonstrating the
+    blended score actually reaches the returned placements (not just the pack()
+    signature). Uses the same fixture as test_nest_alpha_steers_fused_placement
+    in test_packer.py: piece 1 (body cols 0-3) lands at col 0 under pure
+    nesting (full overlap with piece 0's raft)."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1  # A's body: cols 16-19
+    b_body = np.zeros((20, 20), np.uint8)
+    b_body[:, :4] = 1  # B's body: cols 0-3
+
+    # Pure nesting: 100% nesting blend, 0% contact
+    res_nest = improve(
+        [a_body, b_body],
+        (20, 60),
+        budget_s=0.0,
         boundary_pieces=[full, full],
         nest_alpha=1.0,
+        edge_contact_weight=0.0,
     )
-    assert res.fitness_final >= res.fitness_initial
-    # pure nest stacks the fused pair onto one plate
-    assert max(p.plate for p in res.placements) == 0
+
+    # Contact-only: 100% contact blend, 0% nesting (baseline)
+    res_contact = improve(
+        [a_body, b_body],
+        (20, 60),
+        budget_s=0.0,
+        boundary_pieces=[full, full],
+        nest_alpha=0.0,
+        edge_contact_weight=1.0,
+    )
+
+    # Under pure nesting, both pieces should fit on plate 0
+    assert max(p.plate for p in res_nest.placements) == 0
+
+    # Find piece 1's placement under pure nesting
+    piece_1_nest = next(p for p in res_nest.placements if p.piece == 1)
+
+    # Under pure nesting (nest_alpha=1.0), piece 1 should stack fully over
+    # piece 0's raft at col 0 (verified vs contact-only behavior in test_packer.py)
+    assert piece_1_nest.col == 0, (
+        f"Pure nesting: piece 1 should be at col 0, got col {piece_1_nest.col}"
+    )
+
+    # The placement scores (contact field) should differ between pure nesting
+    # and contact-only, proving the blend coefficient affects selection
+    nest_scores = [p.contact for p in res_nest.placements]
+    contact_scores = [p.contact for p in res_contact.placements]
+
+    # At minimum, the score vectors should be different: nesting prioritizes
+    # overlap, contact prioritizes pixel proximity. Verify at least one
+    # placement has a different score between the two runs.
+    assert nest_scores != contact_scores, (
+        f"Placement scores should differ: nest {nest_scores} vs contact {contact_scores}"
+    )
+
+    # Verify anytime guarantee: fitness never worsens
+    assert res_nest.fitness_final >= res_nest.fitness_initial
+    assert res_contact.fitness_final >= res_contact.fitness_initial
