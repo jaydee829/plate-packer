@@ -305,6 +305,19 @@ def contact_map(plate: np.ndarray, ring: np.ndarray, edge_weight: float = 1.0) -
     return np.round(raw, 2)
 
 
+def nest_map(fused_full_occ: np.ndarray, full: np.ndarray) -> np.ndarray:
+    """Shared-area score at every anchor: overlap between the candidate FULL
+    and the union of placed fused fulls. At a fused candidate's LEGAL anchors
+    this counts exactly the ADR-015-permitted overlap (body-over-raft,
+    raft-over-body, raft-raft): body-over-body is zero there by legality.
+    Same anchor coordinates/shape as legal_placement_map; rounded to 2
+    decimals like contact_map (FFT noise collapse)."""
+    raw = fftconvolve(
+        fused_full_occ.astype(np.float32), full[::-1, ::-1].astype(np.float32), "valid"
+    )
+    return np.round(raw, 2)
+
+
 def contact_first(legal: np.ndarray, contact: np.ndarray) -> tuple[int, int] | None:
     """Legal anchor with the highest contact score; ties resolve bottom-left
     (argmax first-occurrence in row-major order IS lowest row, then col)."""

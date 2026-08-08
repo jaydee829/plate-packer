@@ -10,6 +10,7 @@ from plate_packer.packer import (
     contact_map,
     contact_ring,
     legal_placement_map,
+    nest_map,
     pack,
     rotate_mask,
     rotate_pair,
@@ -557,6 +558,30 @@ def test_boundary_raft_may_not_overlap_another_body():
         tgt = occ_full_A if pl.piece == 1 else occ_body_B
         tgt[pl.row : pl.row + 20, pl.col : pl.col + 20] |= m
     assert (occ_full_A & occ_body_B).sum() == 0  # A's raft must not sit on B's body
+
+
+# --- nest_map (Task 2) ---
+
+
+@pytest.mark.parametrize(
+    ("anchor", "expected"),
+    [
+        pytest.param((0, 0), 4.0, id="fully-over-block"),
+        pytest.param((0, 2), 4.0, id="half-off-block-right"),
+        pytest.param((2, 0), 4.0, id="half-off-block-down"),
+        pytest.param((4, 4), 0.0, id="clear-of-block"),
+    ],
+)
+def test_nest_map_counts_overlap_pixels(anchor, expected):
+    """nest_map at an anchor = pixels the candidate full would share with the
+    fused-full grid: a 2x2 candidate over a 4x4 occupied block, checked at
+    hand-computed anchors."""
+    grid = np.zeros((8, 8), np.uint8)
+    grid[0:4, 0:4] = 1
+    full = np.ones((2, 2), np.uint8)
+    scores = nest_map(grid, full)
+    assert scores.shape == (7, 7)
+    assert scores[anchor] == pytest.approx(expected)
 
 
 def test_boundary_body_may_not_overlap_another_raft():
