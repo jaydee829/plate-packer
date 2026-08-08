@@ -358,6 +358,25 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - Accepted risk: fusion confined to z < 3 mm guaranteed, < ~1.25 mm in practice, on gate-verified pieces only; a model dipping below a neighbor's raft top is the silent failure case — revisit the clearance mask if it ever bites.
 - Spec: `docs/superpowers/specs/2026-08-08-raft-fusion-packing-design.md` (includes the permitted-overlap matrix).
 
+### ADR-016: Nesting-aware contact scoring (alpha blend) (2026-08-08)
+
+**Context:**
+- ADR-015 made nesting legal but greedy never sought it (rafts were absent from the attraction field); Tome baseline nested only by accident.
+
+**Decision:**
+- Blend a nesting reward into the anchor score on the raft-fusion path: `score = (1−α)·contact/ring_area + α·shared_area/full_area`, where α = `packing.nest_alpha` (default 0.5, validated [0,1]). Nest term = one extra FFT of the fused candidate's FULL vs a fourth per-plate grid (union of placed fused fulls); at legal anchors it counts exactly the ADR-015-permitted overlap (body-body is zero there by legality). α=0 fast-paths to raw contact scoring. Falkenauer fitness untouched (beam search benefits transitively).
+- Attraction field is per-candidate-type — non-fused candidates attract to `full_all | border` (their real legal boundary; raft-edge hugging now earns contact), fused candidates to `body | full_nf | border` (unchanged from ADR-015).
+
+**Alternatives Considered:**
+- Body-over-raft-only term → less signal, same cost.
+- Rafts as weighted attraction pixels (perimeter-over-raft) → no depth gradient, no clean α semantics.
+- Blending nesting into the improve-loop fitness → placement stays raft-blind, loses search feedback.
+
+**Consequences:**
+- Pros: Greedy now actively seeks nesting at αs > 0; the α knob lets users dial contact vs. density trade-off; α=0 preserves raw contact scoring as a fast path for conservative packing.
+- Trade-offs: Extra nest-map FFT per fused placement attempt; must tune α empirically. Requires gate-accepted fusions from ADR-014 to matter.
+- Config: `packing.nest_alpha` added (default 0.5, validated [0,1]); affects only raft-fusion `placement = "contact"` path. Library defaults in pack()/improve() are 0.0 (neutral); config default carries 0.5.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

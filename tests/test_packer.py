@@ -10,6 +10,7 @@ from plate_packer.packer import (
     contact_map,
     contact_ring,
     legal_placement_map,
+    nest_map,
     pack,
     rotate_mask,
     rotate_pair,
@@ -559,6 +560,33 @@ def test_boundary_raft_may_not_overlap_another_body():
     assert (occ_full_A & occ_body_B).sum() == 0  # A's raft must not sit on B's body
 
 
+# --- nest_map (Task 2) ---
+
+
+@pytest.mark.parametrize(
+    ("anchor", "expected"),
+    [
+        pytest.param((0, 0), 4.0, id="fully-over-block"),
+        pytest.param((0, 2), 4.0, id="full-within-block-right"),
+        pytest.param((2, 0), 4.0, id="full-within-block-down"),
+        pytest.param((0, 3), 2.0, id="partial-overlap-right"),
+        pytest.param((3, 0), 2.0, id="partial-overlap-down"),
+        pytest.param((4, 4), 0.0, id="clear-of-block"),
+    ],
+)
+def test_nest_map_counts_overlap_pixels(anchor, expected):
+    """nest_map at an anchor = pixels the candidate full would share with the
+    fused-full grid: a 2x2 candidate over a 4x4 occupied block. Tests full overlap
+    (within block), partial overlap (candidate hanging off block edge), and no overlap
+    (clear): hand-computed anchors."""
+    grid = np.zeros((8, 8), np.uint8)
+    grid[0:4, 0:4] = 1
+    full = np.ones((2, 2), np.uint8)
+    scores = nest_map(grid, full)
+    assert scores.shape == (7, 7)
+    assert scores[anchor] == pytest.approx(expected)
+
+
 def test_boundary_body_may_not_overlap_another_raft():
     # B: cut, body is the LEFT strip; raft = right. A: solid (body == full).
     B_full = np.ones((20, 20), np.uint8)
@@ -676,3 +704,154 @@ def test_fusion_collapsed_angle_is_stricter_not_permissive():
     )
     # collapsed full overlaps A's body at the only anchor -> must spill
     assert max(p.plate for p in placements) == 1
+
+
+def test_nonfused_candidate_attracted_to_fused_full_edge():
+    """Attraction-field fix: a NON-fused candidate's legal boundary is every
+    placed full, so hugging a fused piece's raft edge must earn contact.
+    edge_weight=0 kills border attraction; before the fix the block scored 0
+    everywhere legal and fell to the tie-break anchor (0, 20) with contact 0.
+
+    A's body sits in the MIDDLE of its full (cols 6-9), not touching either
+    edge -- deliberately, so the block's only legal edge (col 20, hugging A's
+    full's right edge) is NOT also adjacent to A's body. That isolates the
+    fix: under the old body_occ|full_nf_occ attraction this edge earns zero
+    contact (nothing placed there), while full_all_occ attraction earns
+    contact from A's full alone. (A body touching the full's right edge, e.g.
+    cols 16-19, would score contact under the OLD formula too, since the
+    body's edge and the full's edge coincide there -- that config can't tell
+    old and new code apart.)"""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 6:10] = 1  # fused: body is a mid-raft strip, clear of both edges
+    av, af = _paired_variants(full, a_body, [0.0])
+    blk = np.ones((4, 4), np.uint8)
+    bv, bf = _paired_variants(blk, blk, [0.0])  # body == full -> non-fused
+    placements = pack(
+        [a_body, blk],
+        (20, 40),
+        prerotated=[av, bv],
+        boundary=[af, bf],
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+    )
+    block = next(pl for pl in placements if pl.piece == 1)
+    assert block.col == 20  # hugging the fused full's right edge, not floating
+    assert block.row == 1  # probed: ring-over-full overlap peaks off the plate edge
+    assert block.contact == pytest.approx(6.0)  # probed
+
+
+# --- nest_alpha (Task 4) ---
+
+
+def _nest_fixture():
+    """A: fused, raft cols 0-15 / body cols 16-19. B: fused, body cols 0-3.
+    On a (20, 60) plate with edge_weight=0, contact pulls B's body against A's
+    body (col 12); nesting pulls B fully over A's raft (col 0)."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1
+    b_body = np.zeros((20, 20), np.uint8)
+    b_body[:, :4] = 1
+    av, af = _paired_variants(full, a_body, [0.0])
+    bv, bf = _paired_variants(full, b_body, [0.0])
+    return [a_body, b_body], [av, bv], [af, bf]
+
+
+@pytest.mark.parametrize(
+    ("alpha", "expected_col"),
+    [
+        pytest.param(0.0, 12, id="alpha0-contact-hugs-body"),
+        pytest.param(0.5, 0, id="alpha0.5-nests"),
+        pytest.param(1.0, 0, id="alpha1-pure-nest-stacks-fulls"),
+    ],
+)
+def test_nest_alpha_steers_fused_placement(alpha, expected_col):
+    pieces, prerot, bound = _nest_fixture()
+    placements = pack(
+        pieces,
+        (20, 60),
+        prerotated=prerot,
+        boundary=bound,
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+        nest_alpha=alpha,
+    )
+    b = next(pl for pl in placements if pl.piece == 1)
+    assert (b.row, b.col) == (0, expected_col)
+
+
+def test_nest_alpha_zero_keeps_raw_contact_scores():
+    """alpha=0 fast path: scores are today's raw (unnormalized) rounded halo
+    counts -- integer-valued and > 1 -- proving the normalization/blend path
+    was not entered. (Fused-only fixture: Task-3's field fix does not apply.)"""
+    pieces, prerot, bound = _nest_fixture()
+    placements = pack(
+        pieces,
+        (20, 60),
+        prerotated=prerot,
+        boundary=bound,
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+        nest_alpha=0.0,
+    )
+    b = next(pl for pl in placements if pl.piece == 1)
+    assert b.contact > 1.0  # raw pixel count, not a [0,1] blend
+    assert b.contact == pytest.approx(round(b.contact))  # integer-valued
+
+
+@pytest.mark.parametrize("alpha", [0.0, 1.0], ids=["alpha0", "alpha1"])
+def test_nest_alpha_ignores_nonfused_candidates(alpha):
+    """A non-fused candidate's nest term is identically zero at legal anchors
+    (its legality forbids overlap with ALL fulls). After Task 3 the non-fused
+    candidate has REAL contact against A's full, so at alpha=0 it hugs col 20
+    with nonzero contact (row picked by the halo peak, pinned by
+    test_nonfused_candidate_attracted_to_fused_full_edge); at alpha=1 the
+    score is (1-1)*contact_norm + 0 = 0 everywhere, so the tie-break lands it
+    bottom-left of its legal region at row 0. Rows legitimately differ between
+    the two alphas -- pin the probed truth shared by both: column 20."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1
+    av, af = _paired_variants(full, a_body, [0.0])
+    blk = np.ones((4, 4), np.uint8)
+    bv, bf = _paired_variants(blk, blk, [0.0])  # non-fused
+    placements = pack(
+        [a_body, blk],
+        (20, 40),
+        prerotated=[av, bv],
+        boundary=[af, bf],
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+        nest_alpha=alpha,
+    )
+    b = next(pl for pl in placements if pl.piece == 1)
+    assert b.col == 20
+
+
+@pytest.mark.parametrize(
+    "alpha",
+    [pytest.param(-0.1, id="below-zero"), pytest.param(1.5, id="above-one")],
+)
+def test_nest_alpha_out_of_range_raises(alpha):
+    """nest_alpha must stay in [0, 1]: above 1 the blended score can go
+    negative on a legal anchor (e.g. alpha=2, contact_norm=1, nest=0 -> -1.0),
+    colliding with contact_first's -1.0 illegal-anchor sentinel and silently
+    returning an illegal (overlapping) anchor -- a body-body collision with no
+    error, on the safety path. Reject out-of-range alpha up front."""
+    body = np.ones((4, 4), np.uint8)
+    v = {0.0: body}
+    with pytest.raises(ValueError, match="nest_alpha"):
+        pack(
+            [body],
+            (4, 4),
+            prerotated=[v],
+            boundary=[v],
+            order=[0],
+            validate=False,
+            nest_alpha=alpha,
+        )

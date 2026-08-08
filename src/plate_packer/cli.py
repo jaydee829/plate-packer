@@ -293,6 +293,7 @@ def pack_command(
             min_edge_frac=cfg.min_edge_frac,
             safety_grid=cfg.safety_grid,
             edge_contact_weight=cfg.edge_contact_weight,
+            nest_alpha=cfg.nest_alpha,
             ordering=cfg.ordering,
             boundary_pieces=full_masks if cfg.support_aware else None,
             validate=False,
@@ -331,6 +332,7 @@ def pack_command(
             order=seed_order(masks, cfg.ordering),
             validate=False,
             edge_weight=cfg.edge_contact_weight,
+            nest_alpha=cfg.nest_alpha,
         )
     else:
         prerot = [

@@ -28,6 +28,7 @@ class PackConfig:
     min_edge_frac: float = 0.1
     safety_grid: int = 16  # uniform-rotation backstop unioned with shape-aware angles (ADR-012)
     edge_contact_weight: float = 1.0
+    nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     ordering: str = "difficulty"
     support_aware: bool = False  # opt-in: pack on base-excluded model_body footprint
     support_cut_cap_mm: float = 3.0  # search-window / max base-cut height (mm); also the
@@ -63,6 +64,7 @@ def load_config(path: Path | None = None) -> PackConfig:
         edge_contact_weight=float(
             packing.get("edge_contact_weight", PackConfig.edge_contact_weight)
         ),
+        nest_alpha=float(packing.get("nest_alpha", PackConfig.nest_alpha)),
         ordering=str(packing.get("ordering", PackConfig.ordering)),
         support_aware=bool(packing.get("support_aware", PackConfig.support_aware)),
         support_cut_cap_mm=float(packing.get("support_cut_cap_mm", PackConfig.support_cut_cap_mm)),
@@ -113,6 +115,8 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError("packing.safety_grid must be >= 0")
     if cfg.edge_contact_weight < 0:
         raise ValueError("packing.edge_contact_weight must be >= 0")
+    if not (0.0 <= cfg.nest_alpha <= 1.0):
+        raise ValueError("packing.nest_alpha must be in [0, 1]")
     if cfg.ordering not in ("difficulty", "area"):
         raise ValueError('packing.ordering must be "difficulty" or "area"')
     if cfg.support_cut_cap_mm <= 0:
