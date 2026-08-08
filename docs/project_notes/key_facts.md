@@ -72,6 +72,13 @@ This file tracks important project configuration, constants, and environment det
 ## Nesting-aware Contact Scoring (v1.4, 2026-08-08, ADR-016)
 - `packing.nest_alpha` (default 0.5, range [0,1]): raft-fusion anchor-score blend, (1−α)·contact + α·nesting (ADR-016). α=0 = legacy raw contact scoring; only affects `placement = "contact"` in support-aware mode. Library defaults in pack()/improve() are 0.0 (neutral); the config default carries the 0.5.
 
+## Last-Plate Consolidation (v1.5, 2026-08-08, ADR-017)
+- `packing.consolidate` (default true): beam-aware last-plate consolidation
+  (ADR-017) — improve() consolidates every fine candidate, selects plate-count
+  first. Library default in improve() is false; config carries true. Inert on
+  pure greedy output (budget-0 paths skip it) — the slack it exploits lives in
+  realized-coarse candidates.
+
 ## Real-World Benchmarks (user's machine, 30 Tome of Demons pieces)
 - **2026-08-01** (0.1mm/px, 8 rot): extraction/caching 204s; pack+export+verify+report 477s; → 4 plates at 54–62% occupancy, ~200–270MB merged STL per plate.
 - **2026-08-06** greedy comparison (budget 0, 0.1mm/px), single repack cost + result:

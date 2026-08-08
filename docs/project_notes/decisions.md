@@ -377,6 +377,27 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - Trade-offs: Extra nest-map FFT per fused placement attempt; must tune α empirically. Requires gate-accepted fusions from ADR-014 to matter.
 - Config: `packing.nest_alpha` added (default 0.5, validated [0,1]); affects only raft-fusion `placement = "contact"` path. Library defaults in pack()/improve() are 0.0 (neutral); config default carries 0.5.
 
+### ADR-017: Last-plate consolidation pass (2026-08-08)
+
+**Context:**
+- Greedy assigns plates first-fit and never revisits; improve() permutes order but selects purely by Falkenauer fitness, which correlates with (but does not guarantee) a droppable last plate. ADR-016 baseline: plate 4 = 4 pieces at 12.9% while plates 1-3 hold ~23% combined free area.
+- Greedy-tightness theorem: pure greedy output is provably consolidation-tight (a spilled piece had no legal earlier anchor at placement time; plates only fill afterwards). The slack lives in improve()'s realized-coarse candidates (block-max-conservative coarse masks scale to fine with room to spare).
+
+**Decision:**
+- `packer.consolidate()`: repeatedly re-place each last-plate piece (largest first, first-fit plates, same `_best_spot_bounded` legality + ADR-016 scoring) — all-or-nothing per round on scratch state, loop until a round fails. Never worsens; a failed later round keeps earlier rounds' commits.
+- Beam-aware in improve(): with `packing.consolidate` (default true), every fine candidate is consolidated and the winner is selected by plate count first, fitness second; `ImproveResult.plates_dropped` feeds a CLI report line. Knob off = today's pure-fitness selection, byte-identical.
+- Budget-0 CLI paths do NOT run the pass (provably inert on greedy output; avoids a permanently-false-hope report line).
+
+**Alternatives Considered:**
+- Consolidate only the final result → forfeits the beam's diversity, and the fitness winner is often greedy output where the pass provably cannot fire.
+- Consolidation inside the coarse search loop → cost/entanglement; coarse wins may not survive fine re-pack.
+- Partial moves (relocate some stragglers without dropping the plate) → churns layout without changing plate count.
+- Ejection chains (move earlier pieces to make room) → that is the improve loop's job; deferred escalation if realized-coarse slack under-delivers.
+
+**Consequences:**
+- Plate count becomes the explicit primary objective at selection time (per settled design decision #4); fitness_final can drop only in exchange for fewer plates, and never below fitness_initial (seed is in the candidate set, consolidated uniformly; successful drops strictly raise Falkenauer).
+- Spec: `docs/superpowers/specs/2026-08-08-last-plate-consolidation-design.md` (includes the tightness theorem and its converse pin test).
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal
