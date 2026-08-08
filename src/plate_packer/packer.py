@@ -347,10 +347,15 @@ def consolidate(
     anchor when placed, and plates only gain occupancy afterwards) -- it
     exists for layouts with slack, e.g. improve()'s realized-coarse
     candidates. boundary=None treats every piece as non-fused (full = body),
-    reproducing single-mask legality."""
+    reproducing single-mask legality. Precondition: placements' plate indices
+    must be contiguous from 0, as pack()/improve() produce; dropped counts
+    successful rounds (each round removes exactly one plate index)."""
     if not 0.0 <= nest_alpha <= 1.0:
         raise ValueError(f"nest_alpha must be in [0, 1], got {nest_alpha}")
     choose = choose or contact_first
+    current = list(placements)
+    if not current:
+        return [], 0
     fullvars = boundary if boundary is not None else prerotated
     fused = [
         any(not np.array_equal(fullvars[i][a], prerotated[i][a]) for a in prerotated[i])
@@ -358,7 +363,6 @@ def consolidate(
     ]
     area = [int(next(iter(fullvars[i].values())).sum()) for i in range(len(prerotated))]
     plate_shape = border.shape
-    current = list(placements)
     dropped = 0
     while True:
         last = max(p.plate for p in current)

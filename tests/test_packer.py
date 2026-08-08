@@ -870,16 +870,35 @@ def _pl(piece, plate, row, col):
     return Placement(piece, plate, row, col, 0.0, 0.0)
 
 
-def test_consolidate_moves_last_plate_singleton():
+@pytest.mark.parametrize(
+    "choose",
+    [
+        pytest.param(bottom_left, id="bottom-left"),
+        pytest.param(contact_first, id="contact-first"),
+        pytest.param(None, id="default-chooser"),
+    ],
+)
+def test_consolidate_moves_last_plate_singleton(choose):
     """A 10x8 straggler on plate 1 fits plate 0's free right half: one round,
-    one plate dropped, bottom_left lands it at the first legal anchor (0, 20)."""
+    one plate dropped. Col 20 hugging the placed 20-wide block is both the
+    first-legal anchor (bottom_left) AND the max-contact anchor (contact_first
+    / the default chooser, which is contact_first) -- probed: all three land
+    on (0, 20). contact_first and the default additionally build rings from
+    `prerotated` and score the anchor at contact 30.0 (top+bottom edges of the
+    8-wide block along the 20-wide neighbor, contact_map's ring convention);
+    bottom_left ignores contact and always records 0.0."""
     prerot = _blocks(20, 8)
     placements = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0)]
     out, dropped = consolidate(
-        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=bottom_left
+        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=choose
     )
     assert dropped == 1
     assert [(p.piece, p.plate, p.row, p.col) for p in out] == [(0, 0, 0, 0), (1, 0, 0, 20)]
+    moved = next(p for p in out if p.piece == 1)
+    if choose is bottom_left:
+        assert moved.contact == 0.0
+    else:
+        assert moved.contact > 0.0
 
 
 def test_consolidate_all_or_nothing_aborts_round():
@@ -973,3 +992,12 @@ def test_consolidate_single_plate_is_noop():
     )
     assert dropped == 0
     assert out == placements
+
+
+def test_consolidate_empty_placements_noop():
+    """No placements -> nothing to consolidate; guards the max() over an
+    empty `current` that would otherwise raise ValueError on the first
+    iteration."""
+    out, dropped = consolidate([], [], None, np.zeros((10, 30), np.uint8), choose=bottom_left)
+    assert out == []
+    assert dropped == 0
