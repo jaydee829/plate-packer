@@ -73,7 +73,7 @@ In `src/plate_packer/config.py`, after the `edge_contact_weight` field (line 30)
 In `load_config`, after the `edge_contact_weight=` entry:
 
 ```python
-        nest_alpha=float(packing.get("nest_alpha", PackConfig.nest_alpha)),
+nest_alpha = (float(packing.get("nest_alpha", PackConfig.nest_alpha)),)
 ```
 
 In `_validate`, after the `edge_contact_weight` check:
@@ -584,7 +584,7 @@ Expected: FAIL — `improve() got an unexpected keyword argument 'nest_alpha'`.
 Both internal callers gain one line each, after `edge_weight=edge_contact_weight,`:
 
 ```python
-            nest_alpha=nest_alpha,
+nest_alpha = (nest_alpha,)
 ```
 
 (in `eval_coarse`'s `pack(...)` AND `fine_pack`'s `pack(...)`).
@@ -698,13 +698,13 @@ Expected: FAIL — `KeyError: 'nest_alpha'` (kwarg never passed).
 In the `improve(...)` call (after `edge_contact_weight=cfg.edge_contact_weight,`):
 
 ```python
-            nest_alpha=cfg.nest_alpha,
+nest_alpha = (cfg.nest_alpha,)
 ```
 
 In the budget-0 support-aware `pack(...)` call (after `edge_weight=cfg.edge_contact_weight,`):
 
 ```python
-            nest_alpha=cfg.nest_alpha,
+nest_alpha = (cfg.nest_alpha,)
 ```
 
 - [ ] **Step 4: Run tests**

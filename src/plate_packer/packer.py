@@ -45,7 +45,10 @@ def pack(
     fusion path: score = (1-a)*contact_norm + a*nest_norm, where nest counts
     a fused candidate's full-mask overlap with placed fused fulls (the legal
     shared area, ADR-015). 0.0 (default) keeps raw contact scoring; ignored
-    on the single-mask path and under bottom_left.
+    on the single-mask path and under bottom_left. Must be in [0, 1]: above 1
+    the blended score can go negative on a legal anchor, colliding with
+    contact_first's -1.0 illegal-anchor sentinel and silently returning an
+    illegal (overlapping) anchor.
     boundary (per-piece list of {angle: full_rot}, parallel to prerotated's
     {angle: body_rot}, both sharing a canvas per angle) switches to raft-fusion
     collision (ADR-015): pieces whose body differs from their full (gate-
@@ -53,8 +56,11 @@ def pack(
     keep strict full-shadow collision. Plate-boundary/dead-margin and the
     empty-plate fit check always use the full. When None the single-mask path
     below runs unchanged.
-    Raises ValueError if a piece cannot fit an empty plate at any rotation.
+    Raises ValueError if a piece cannot fit an empty plate at any rotation, or
+    if nest_alpha is outside [0, 1].
     """
+    if not 0.0 <= nest_alpha <= 1.0:
+        raise ValueError(f"nest_alpha must be in [0, 1], got {nest_alpha}")
     choose = choose or contact_first
     empty = plate_mask.copy() if plate_mask is not None else np.zeros(plate_shape, np.uint8)
     if prerotated is None:

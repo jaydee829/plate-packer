@@ -803,34 +803,55 @@ def test_nest_alpha_zero_keeps_raw_contact_scores():
     assert b.contact == pytest.approx(round(b.contact))  # integer-valued
 
 
-def test_nest_alpha_ignores_nonfused_candidates():
+@pytest.mark.parametrize("alpha", [0.0, 1.0], ids=["alpha0", "alpha1"])
+def test_nest_alpha_ignores_nonfused_candidates(alpha):
     """A non-fused candidate's nest term is identically zero at legal anchors
-    (its legality forbids overlap with ALL fulls): with alpha=1 and border
-    attraction killed, every legal anchor scores 0 and the tie-break lands it
-    bottom-left of its legal region. After Task 3 the non-fused candidate has
-    REAL contact against A's full, so at alpha=0 it hugs col 20 with nonzero
-    contact (row picked by the halo peak); at alpha=1 the score is
-    (1-1)*contact_norm + 0 = 0 everywhere, so the tie-break lands it at
-    (0, 20). Rows may legitimately differ between the two alphas -- pin the
-    probed truth: columns agree at 20."""
+    (its legality forbids overlap with ALL fulls). After Task 3 the non-fused
+    candidate has REAL contact against A's full, so at alpha=0 it hugs col 20
+    with nonzero contact (row picked by the halo peak, pinned by
+    test_nonfused_candidate_attracted_to_fused_full_edge); at alpha=1 the
+    score is (1-1)*contact_norm + 0 = 0 everywhere, so the tie-break lands it
+    bottom-left of its legal region at row 0. Rows legitimately differ between
+    the two alphas -- pin the probed truth shared by both: column 20."""
     full = np.ones((20, 20), np.uint8)
     a_body = np.zeros((20, 20), np.uint8)
     a_body[:, 16:] = 1
     av, af = _paired_variants(full, a_body, [0.0])
     blk = np.ones((4, 4), np.uint8)
     bv, bf = _paired_variants(blk, blk, [0.0])  # non-fused
-    results = []
-    for alpha in (0.0, 1.0):
-        placements = pack(
-            [a_body, blk],
-            (20, 40),
-            prerotated=[av, bv],
-            boundary=[af, bf],
-            order=[0, 1],
+    placements = pack(
+        [a_body, blk],
+        (20, 40),
+        prerotated=[av, bv],
+        boundary=[af, bf],
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+        nest_alpha=alpha,
+    )
+    b = next(pl for pl in placements if pl.piece == 1)
+    assert b.col == 20
+
+
+@pytest.mark.parametrize(
+    "alpha",
+    [pytest.param(-0.1, id="below-zero"), pytest.param(1.5, id="above-one")],
+)
+def test_nest_alpha_out_of_range_raises(alpha):
+    """nest_alpha must stay in [0, 1]: above 1 the blended score can go
+    negative on a legal anchor (e.g. alpha=2, contact_norm=1, nest=0 -> -1.0),
+    colliding with contact_first's -1.0 illegal-anchor sentinel and silently
+    returning an illegal (overlapping) anchor -- a body-body collision with no
+    error, on the safety path. Reject out-of-range alpha up front."""
+    body = np.ones((4, 4), np.uint8)
+    v = {0.0: body}
+    with pytest.raises(ValueError, match="nest_alpha"):
+        pack(
+            [body],
+            (4, 4),
+            prerotated=[v],
+            boundary=[v],
+            order=[0],
             validate=False,
-            edge_weight=0.0,
             nest_alpha=alpha,
         )
-        b = next(pl for pl in placements if pl.piece == 1)
-        results.append((b.row, b.col))
-    assert results[0][1] == results[1][1] == 20
