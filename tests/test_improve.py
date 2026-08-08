@@ -525,10 +525,10 @@ def test_improve_nest_alpha_pure_nesting_affects_placement():
     assert res_contact.fitness_final >= res_contact.fitness_initial
 
 
-def test_improve_consolidate_calls_pass_once_per_candidate(monkeypatch):
+def test_improve_consolidate_on_calls_pass_once_per_candidate(monkeypatch):
     """Plumbing: with the knob on, the consolidation pass runs on every fine
-    candidate (budget 0 -> seed's fine re-pack + realized-coarse = 2 calls);
-    with it off, never. The fake is identity, so results are unchanged."""
+    candidate (budget 0 -> seed's fine re-pack + realized-coarse = 2 calls).
+    The fake is identity, so results are unchanged."""
     calls = []
 
     def fake(placements, *args, **kwargs):
@@ -536,32 +536,97 @@ def test_improve_consolidate_calls_pass_once_per_candidate(monkeypatch):
         return placements, 0
 
     monkeypatch.setattr(improve_mod, "_consolidate", fake)
-    pieces = [np.ones((10, 8), np.uint8), np.ones((10, 6), np.uint8)]
+    pieces = [solid(10, 8), solid(10, 6)]
     improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True)
     assert len(calls) == 2
-    calls.clear()
+
+
+def test_improve_consolidate_off_never_calls_consolidate(monkeypatch):
+    """Plumbing: with the knob off, the consolidation pass never runs."""
+    calls = []
+
+    def fake(placements, *args, **kwargs):
+        calls.append(1)
+        return placements, 0
+
+    monkeypatch.setattr(improve_mod, "_consolidate", fake)
+    pieces = [solid(10, 8), solid(10, 6)]
     improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=False)
     assert calls == []
 
 
-def test_improve_consolidate_selects_by_plate_count_first(monkeypatch):
-    """Selection: a fake that 'consolidates' only the second candidate (all
-    pieces to plate 0) must win even against a higher-fitness rival, and its
-    drop count surfaces in ImproveResult.plates_dropped."""
+# Shared fixture for the plate-count-first gate tests below: 4 pieces (two
+# 450px "big" rects, two 20px "small" rects) on a (10, 100) plate (usable =
+# 1000px, no margin), so per-plate fills land on tidy fractions. Falkenauer
+# values below were probed with a throwaway script (not hand-derived) --
+# see task-3-report.md for the probe transcript.
+def _gate_pieces():
+    return [solid(9, 50), solid(9, 50), solid(2, 10), solid(2, 10)]
+
+
+def test_improve_consolidate_on_prefers_fewer_plates_over_higher_fitness(monkeypatch):
+    """Gate direction 1 (the heart of this task): with consolidate=True,
+    selection is plate-count-first, so a fake-forced 2-plate candidate (fills
+    0.47/0.47 -> falkenauer ~0.2209) must beat a 3-plate rival (fills
+    0.9/0.02/0.02 -> falkenauer ~0.2703) EVEN THOUGH the rival's raw fitness
+    is strictly higher. fitness_initial (the seed's first fine candidate) is
+    pinned to the rival's value, confirming fitness_final < fitness_initial
+    here -- the trade-off the plate-count-first gate exists to make."""
     n = {"i": 0}
 
     def fake(placements, *args, **kwargs):
         n["i"] += 1
-        if n["i"] == 2:
-            squashed = [Placement(p.piece, 0, p.row, p.col, p.angle, p.contact) for p in placements]
-            return squashed, 1
-        return placements, 0
+        if n["i"] == 1:
+            # "rival": 3 plates, high concentration (0.9/0.02/0.02).
+            # drops=1 (not 0) so _post recomputes fitness from these
+            # placements rather than keeping the pre-consolidation fit.
+            rival = [
+                Placement(0, 0, 0, 0, 0.0),
+                Placement(1, 0, 0, 0, 0.0),
+                Placement(2, 1, 0, 0, 0.0),
+                Placement(3, 2, 0, 0, 0.0),
+            ]
+            return rival, 1
+        # "consolidated": 2 plates, evenly split (0.47/0.47).
+        consolidated = [
+            Placement(0, 0, 0, 0, 0.0),
+            Placement(2, 0, 0, 0, 0.0),
+            Placement(1, 1, 0, 0, 0.0),
+            Placement(3, 1, 0, 0, 0.0),
+        ]
+        return consolidated, 1
 
     monkeypatch.setattr(improve_mod, "_consolidate", fake)
-    # Two pieces that genuinely spill to 2 plates so an unconsolidated
-    # candidate can never be 1-plate on its own:
-    pieces = [np.ones((10, 18), np.uint8), np.ones((10, 18), np.uint8)]
-    res = improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True)
-    assert max(p.plate for p in res.placements) == 0
+    res = improve_mod.improve(_gate_pieces(), (10, 100), budget_s=0.0, consolidate=True)
+    assert max(p.plate for p in res.placements) == 1  # 2 plates: the consolidated winner
     assert res.plates_dropped == 1
-    assert res.fitness_final >= res.fitness_initial
+    assert res.fitness_initial == pytest.approx(0.2702666666666667)  # the rival, unselected
+    assert res.fitness_final == pytest.approx(0.2209)  # the winner: strictly lower fitness
+    assert res.fitness_final < res.fitness_initial
+
+
+def test_improve_consolidate_off_prefers_higher_fitness_ignoring_fake(monkeypatch):
+    """Gate direction 2 (companion to the test above): same piece shapes as
+    the ON test, but on a plate where they genuinely spill to 3 real plates
+    without any consolidation. With consolidate=False, _consolidate is never
+    called (pinned separately by test_improve_consolidate_off_never_calls_
+    consolidate, and enforced here too via a fake that raises if invoked), so
+    the real, unconsolidated, higher-fitness 3-plate candidate wins and
+    plates_dropped stays 0 -- the plate-count-first gate does not activate."""
+    calls = []
+
+    def fake(placements, *args, **kwargs):
+        calls.append(1)
+        raise AssertionError("consolidate=False must never call _consolidate")
+
+    monkeypatch.setattr(improve_mod, "_consolidate", fake)
+    # Same piece shapes as the ON test, on a narrower plate (10, 50) where
+    # neither 450px piece fits alongside the other -- real greedy packing
+    # genuinely spills to 3 plates (fills 0.9/0.9/0.08 -> falkenauer
+    # ~0.54213), unlike the fake-forced 2-plate scenario above.
+    res = improve_mod.improve(_gate_pieces(), (10, 50), budget_s=0.0, consolidate=False)
+    assert calls == []
+    assert max(p.plate for p in res.placements) == 2  # 3 plates: no consolidation applied
+    assert res.plates_dropped == 0
+    assert res.fitness_final == pytest.approx(0.5421333333333334)
+    assert res.fitness_final == res.fitness_initial

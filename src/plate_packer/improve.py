@@ -239,7 +239,9 @@ def improve(
     seed plus each beam survivor), which are NOT budgeted. On large inputs a
     single fine pack can cost minutes, so total wall-clock is roughly
     `budget_s + (beam + 1) x fine-pack cost` -- set `budget_s`/`beam` with that
-    in mind for time-boxed runs.
+    in mind for time-boxed runs, plus up to 2x(beam + 1) consolidation passes
+    when consolidate=True (one per fine candidate: the fresh re-pack and the
+    realized-coarse candidate, for the seed and each beam survivor).
 
     Determinism: the search is deterministic per seed *for a fixed number of
     coarse evaluations* -- each evaluation consumes the shared RNG, so
@@ -257,7 +259,15 @@ def improve(
     fine fitness over all of them wins. The seed's fine re-pack is always in the
     set, so the anytime guarantee holds. The scaled-coarse candidate preserves
     the coarse plate count, which a fresh fine re-pack can otherwise lose to
-    greedy myopia.
+    greedy myopia. Under consolidate=True, selection is plate-count-first
+    (fitness only breaks ties within equal plate counts), so this fitness
+    guarantee no longer holds across candidates -- the winning fewer-plate
+    candidate's raw Falkenauer can be lower than a rejected rival's. The
+    per-candidate guarantee that still holds: consolidation never lowers a
+    given candidate's own fitness (it only ever moves pieces onto plates that
+    already exist, per ADR-017), so fitness_initial itself (the seed's
+    consolidated fine re-pack) never regresses relative to its unconsolidated
+    value.
 
     on_improve(evaluations, n_plates, fitness) fires at each new coarse best
     (coarse evaluations/fitness -- the search's internal bookkeeping).
