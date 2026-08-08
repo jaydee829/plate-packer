@@ -245,3 +245,13 @@ def test_nest_alpha_out_of_range_rejected(tmp_path, bad):
     cfg_file.write_text(f"[packing]\nnest_alpha = {bad}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="nest_alpha"):
         load_config(cfg_file)
+
+
+def test_consolidate_default():
+    assert PackConfig().consolidate is True
+
+
+def test_consolidate_from_toml(tmp_path):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("[packing]\nconsolidate = false\n", encoding="utf-8")
+    assert load_config(cfg_file).consolidate is False
