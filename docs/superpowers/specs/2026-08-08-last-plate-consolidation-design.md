@@ -51,8 +51,11 @@ consolidate(placements, prerotated, boundary, border, choose, edge_weight, nest_
    full rotation-variant set, the same `choose`, `edge_weight`, and
    `nest_alpha` — relocated pieces seek concavities like everyone else. On
    success, update that plate's grids before the next piece. On failure
-   across all earlier plates, **abort the round**: return the input
-   placements untouched (all work was on scratch grids/copies).
+   across all earlier plates, **abort the round**: return the last
+   *committed* state — the original input if no round has succeeded yet,
+   otherwise the result of the earlier successful rounds (a failed round 2
+   must not discard round 1). The failing round's own moves live only in
+   scratch grids and are dropped.
 4. If every piece relocated: commit the new placements (updated plate, row,
    col, angle, and score in each moved `Placement`), `plates_dropped += 1`,
    and loop back to step 1.
