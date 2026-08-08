@@ -467,3 +467,73 @@ def test_pack_support_aware_writes_body_mask(tmp_path):
     assert doc.body_mask is not None
     assert doc.detector_version == DETECTOR_VERSION
     assert DETECTOR_VERSION == 2  # gate added 2026-08-08: stale v1 body masks must regenerate
+
+
+def test_pack_threads_nest_alpha_to_improve(tmp_path, monkeypatch):
+    """config packing.nest_alpha must reach improve() -- guards the CLI wiring."""
+    import plate_packer.cli as cli_mod
+
+    stl_dir = tmp_path / "stls"
+    _write_pieces(stl_dir, 2)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[packing]\nsupport_aware = true\nnest_alpha = 0.75\n", encoding="utf-8")
+    seen = {}
+    real_improve = cli_mod.improve
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_improve(*args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "improve", spy)
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert seen["nest_alpha"] == 0.75
+
+
+def test_pack_budget0_support_aware_threads_nest_alpha(tmp_path, monkeypatch):
+    """budget-0 support-aware path calls pack() directly -- same wiring guard."""
+    import plate_packer.cli as cli_mod
+
+    stl_dir = tmp_path / "stls"
+    _write_pieces(stl_dir, 2)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[packing]\nsupport_aware = true\nnest_alpha = 0.75\n", encoding="utf-8")
+    seen = {}
+    real_pack = cli_mod.pack
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_pack(*args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "pack", spy)
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "0",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert seen["nest_alpha"] == 0.75
