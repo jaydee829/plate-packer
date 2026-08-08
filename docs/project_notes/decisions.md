@@ -338,25 +338,24 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - Underlying mechanism of both failure directions: the band is the *XY shadow* of straddling triangles, not a true planar cross-section. Sloped geometry (tapered support necks, diagonal struts) inflates/merges components → false reject, the safe direction; a near-horizontal patch that happens to straddle the plane (spread hand, crown tips) contributes an isolated small blob instead of a slice → the concrete false-accept path. Well-separated on Tome of Demons' vertical pillar forests (2.7× gap); recheck via `tools/probe_raft_gate.py` on corpora with more organic/sloped supports. Opt-in regression: `test_raft_gate_verdict_on_real_corpus` (`-m example_stls`) pins 2 accept + 2 reject verdicts on named corpus files.
 - Smooth synthetic tapers (e.g. `trimesh.creation.cone`) never fire the knee at all (every side triangle reaches the apex, so the reach map never drops); fine-tessellated real tapers do. Synthetic taper tests must use stacked shrinking boxes.
 
-### ADR-015: Raft-fusion packing (gated body-over-raft nesting) (2026-08-08)
+### ADR-016: Nesting-aware contact scoring (alpha blend) (2026-08-08)
 
 **Context:**
-- Strict two-mask packing (raft∩raft only, ADR-013) measured ~no density gain: rafts hug outlines (0 flare), so raft-only regions are interior concavities unreachable without a body crossing the other full outline. The valuable move — body nesting over a neighbor's raft — was forbidden because a 2D shadow can't prove the body column has no low-Z material.
-- Physical audit of body-over-raft for a *gate-accepted* piece: its below-raft-top material at body pixels is its own raft + pillar feet — disposable, same class as the already-permitted raft-raft fusion. The residual hazard (model surface dipping below a neighbor's ~1 mm raft top on a piece that still carries an accepted raft) is rare on Lychee-style exports.
+- ADR-015 made nesting legal but greedy never sought it (rafts were absent from the attraction field); Tome baseline nested only by accident.
 
 **Decision:**
-- **Fused ⇔ body ≠ full** (gate-accepted cut), derived inside the packer by mask comparison — no new parameters, no CLI/improve changes. Fused pieces may nest bodies over each other's rafts and fuse raft-with-raft; their bodies never overlap (spacing intact). A non-fused piece keeps strict full-shadow collision both ways. Plate boundary always uses the full. Per-plate grids: fused bodies ∪, non-fused fulls ∪, all fulls ∪.
-- `support_cut_cap_mm` default 5.0 → **3.0**: costs nothing (all accepted corpus knees ≤ 1.25 mm), independently kills deep bogus knees, and guarantees fusion can never touch geometry above 3 mm. No `DETECTOR_VERSION` bump; instead the CLI treats a cached doc as stale when its `cut_z_mm` exceeds the active cap (PR #10 review), so the ceiling holds for legacy caches too — a cut ≤ cap stays valid regardless of the cap it was found under.
-- Coarse-res collapse (thin raft ring vanishing under block-max downsample → coarse body == full → treated non-fused) is strictly conservative, preserving improve()'s coarse-legal ⇒ fine-legal invariant. Converse holds by determinism (fine body == full ⇒ coarse equal), so coarse-fused ⇒ fine-fused — a nested coarse layout always scales to a legal fine layout.
+- Blend a nesting reward into the anchor score on the raft-fusion path: `score = (1−α)·contact/ring_area + α·shared_area/full_area`, where α = `packing.nest_alpha` (default 0.5, validated [0,1]). Nest term = one extra FFT of the fused candidate's FULL vs a fourth per-plate grid (union of placed fused fulls); at legal anchors it counts exactly the ADR-015-permitted overlap (body-body is zero there by legality). α=0 fast-paths to raw contact scoring. Falkenauer fitness untouched (beam search benefits transitively).
+- Attraction field is per-candidate-type — non-fused candidates attract to `full_all | border` (their real legal boundary; raft-edge hugging now earns contact), fused candidates to `body | full_nf | border` (unchanged from ADR-015).
 
 **Alternatives Considered:**
-- Keep strict two-mask → provably safe but delivers no density; that safety is preserved per-piece for anything the gate rejects.
-- Per-pixel min-Z clearance mask ("underpass-safe") → converts the accepted risk into a proof; **tabled by explicit user decision (YAGNI), designated v2 hardening**.
-- Full Z-banded 2.5D collision → tabled with it.
+- Body-over-raft-only term → less signal, same cost.
+- Rafts as weighted attraction pixels (perimeter-over-raft) → no depth gradient, no clean α semantics.
+- Blending nesting into the improve-loop fitness → placement stays raft-blind, loses search feedback.
 
 **Consequences:**
-- Accepted risk: fusion confined to z < 3 mm guaranteed, < ~1.25 mm in practice, on gate-verified pieces only; a model dipping below a neighbor's raft top is the silent failure case — revisit the clearance mask if it ever bites.
-- Spec: `docs/superpowers/specs/2026-08-08-raft-fusion-packing-design.md` (includes the permitted-overlap matrix).
+- Pros: Greedy now actively seeks nesting at αs > 0; the α knob lets users dial contact vs. density trade-off; α=0 preserves raw contact scoring as a fast path for conservative packing.
+- Trade-offs: Extra nest-map FFT per fused placement attempt; must tune α empirically. Requires gate-accepted fusions from ADR-014 to matter.
+- Config: `packing.nest_alpha` added (default 0.5, validated [0,1]); affects only raft-fusion `placement = "contact"` path. Library defaults in pack()/improve() are 0.0 (neutral); config default carries 0.5.
 
 ## Usage Tips
 
