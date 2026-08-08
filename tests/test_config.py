@@ -225,3 +225,23 @@ def test_support_cut_cap_must_be_positive(tmp_path, value):
     p.write_text(f"[packing]\nsupport_cut_cap_mm = {value}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="support_cut_cap_mm"):
         load_config(p)
+
+
+def test_nest_alpha_default():
+    assert PackConfig().nest_alpha == 0.5
+
+
+def test_nest_alpha_from_toml(tmp_path):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("[packing]\nnest_alpha = 0.25\n", encoding="utf-8")
+    assert load_config(cfg_file).nest_alpha == 0.25
+
+
+@pytest.mark.parametrize(
+    "bad", [pytest.param(-0.1, id="below-zero"), pytest.param(1.1, id="above-one")]
+)
+def test_nest_alpha_out_of_range_rejected(tmp_path, bad):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text(f"[packing]\nnest_alpha = {bad}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="nest_alpha"):
+        load_config(cfg_file)
