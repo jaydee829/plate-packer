@@ -740,3 +740,97 @@ def test_nonfused_candidate_attracted_to_fused_full_edge():
     assert block.col == 20  # hugging the fused full's right edge, not floating
     assert block.row == 1  # probed: ring-over-full overlap peaks off the plate edge
     assert block.contact == pytest.approx(6.0)  # probed
+
+
+# --- nest_alpha (Task 4) ---
+
+
+def _nest_fixture():
+    """A: fused, raft cols 0-15 / body cols 16-19. B: fused, body cols 0-3.
+    On a (20, 60) plate with edge_weight=0, contact pulls B's body against A's
+    body (col 12); nesting pulls B fully over A's raft (col 0)."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1
+    b_body = np.zeros((20, 20), np.uint8)
+    b_body[:, :4] = 1
+    av, af = _paired_variants(full, a_body, [0.0])
+    bv, bf = _paired_variants(full, b_body, [0.0])
+    return [a_body, b_body], [av, bv], [af, bf]
+
+
+@pytest.mark.parametrize(
+    ("alpha", "expected_col"),
+    [
+        pytest.param(0.0, 12, id="alpha0-contact-hugs-body"),
+        pytest.param(0.5, 0, id="alpha0.5-nests"),
+        pytest.param(1.0, 0, id="alpha1-pure-nest-stacks-fulls"),
+    ],
+)
+def test_nest_alpha_steers_fused_placement(alpha, expected_col):
+    pieces, prerot, bound = _nest_fixture()
+    placements = pack(
+        pieces,
+        (20, 60),
+        prerotated=prerot,
+        boundary=bound,
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+        nest_alpha=alpha,
+    )
+    b = next(pl for pl in placements if pl.piece == 1)
+    assert (b.row, b.col) == (0, expected_col)
+
+
+def test_nest_alpha_zero_keeps_raw_contact_scores():
+    """alpha=0 fast path: scores are today's raw (unnormalized) rounded halo
+    counts -- integer-valued and > 1 -- proving the normalization/blend path
+    was not entered. (Fused-only fixture: Task-3's field fix does not apply.)"""
+    pieces, prerot, bound = _nest_fixture()
+    placements = pack(
+        pieces,
+        (20, 60),
+        prerotated=prerot,
+        boundary=bound,
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+        nest_alpha=0.0,
+    )
+    b = next(pl for pl in placements if pl.piece == 1)
+    assert b.contact > 1.0  # raw pixel count, not a [0,1] blend
+    assert b.contact == pytest.approx(round(b.contact))  # integer-valued
+
+
+def test_nest_alpha_ignores_nonfused_candidates():
+    """A non-fused candidate's nest term is identically zero at legal anchors
+    (its legality forbids overlap with ALL fulls): with alpha=1 and border
+    attraction killed, every legal anchor scores 0 and the tie-break lands it
+    bottom-left of its legal region. After Task 3 the non-fused candidate has
+    REAL contact against A's full, so at alpha=0 it hugs col 20 with nonzero
+    contact (row picked by the halo peak); at alpha=1 the score is
+    (1-1)*contact_norm + 0 = 0 everywhere, so the tie-break lands it at
+    (0, 20). Rows may legitimately differ between the two alphas -- pin the
+    probed truth: columns agree at 20."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1
+    av, af = _paired_variants(full, a_body, [0.0])
+    blk = np.ones((4, 4), np.uint8)
+    bv, bf = _paired_variants(blk, blk, [0.0])  # non-fused
+    results = []
+    for alpha in (0.0, 1.0):
+        placements = pack(
+            [a_body, blk],
+            (20, 40),
+            prerotated=[av, bv],
+            boundary=[af, bf],
+            order=[0, 1],
+            validate=False,
+            edge_weight=0.0,
+            nest_alpha=alpha,
+        )
+        b = next(pl for pl in placements if pl.piece == 1)
+        results.append((b.row, b.col))
+    assert results[0][1] == results[1][1] == 20

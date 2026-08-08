@@ -31,6 +31,7 @@ def pack(
     order=None,
     validate=True,
     edge_weight=1.0,
+    nest_alpha=0.0,
     boundary=None,
 ):
     """Greedy-pack piece masks onto plates; spill to a new plate when full.
@@ -40,6 +41,11 @@ def pack(
     overrides the largest-area-first insertion order; validate=False skips
     the every-piece-fits-an-empty-plate check (improve() validates once).
     edge_weight scales the plate-border contact score (see contact_map).
+    nest_alpha blends a nesting reward into the contact score on the raft-
+    fusion path: score = (1-a)*contact_norm + a*nest_norm, where nest counts
+    a fused candidate's full-mask overlap with placed fused fulls (the legal
+    shared area, ADR-015). 0.0 (default) keeps raw contact scoring; ignored
+    on the single-mask path and under bottom_left.
     boundary (per-piece list of {angle: full_rot}, parallel to prerotated's
     {angle: body_rot}, both sharing a canvas per angle) switches to raft-fusion
     collision (ADR-015): pieces whose body differs from their full (gate-
@@ -62,7 +68,16 @@ def pack(
 
     if boundary is not None:
         return _pack_bounded(
-            pieces, empty, prerotated, boundary, rings, choose, order, validate, edge_weight
+            pieces,
+            empty,
+            prerotated,
+            boundary,
+            rings,
+            choose,
+            order,
+            validate,
+            edge_weight,
+            nest_alpha,
         )
 
     if validate:
@@ -153,6 +168,7 @@ def _best_spot_bounded(
     body_occ,
     full_nf_occ,
     full_all_occ,
+    fused_full_occ,
     is_fused,
     border,
     variants,
@@ -160,6 +176,7 @@ def _best_spot_bounded(
     rings,
     choose,
     edge_weight=1.0,
+    nest_alpha=0.0,
 ):
     """Best (anchor, angle, contact) under raft-fusion legality (ADR-015).
 
@@ -169,11 +186,16 @@ def _best_spot_bounded(
     A NON-FUSED candidate (body == full): its FULL must clear ALL placed
     fulls -- strict both ways, since its low-Z material is unknown.
     body_rot and full_rot share a canvas (same shape), so legality maps AND
-    directly."""
+    directly.
+
+    With nest_alpha > 0 the anchor score is (1-a)*contact/ring_area +
+    a*shared_area/full_area (see nest_map); a == 0 keeps raw contact counts.
+    """
     # Attraction mirrors each candidate's LEGAL boundary: a fused body travels
     # over rafts, so bodies + non-fused fulls attract it; a non-fused full
     # stops at every placed full, so all fulls attract it.
     attraction = (body_occ | full_nf_occ | border) if is_fused else (full_all_occ | border)
+    use_nest = is_fused and nest_alpha > 0.0 and fused_full_occ.any()
     best = None
     for angle, body in variants.items():
         full = fullvars[angle]
@@ -190,15 +212,20 @@ def _best_spot_bounded(
             )
         else:
             legal = legal_placement_map(full_all_occ, full) & legal_placement_map(border, full)
-        contact = (
-            contact_map(attraction, rings[angle], edge_weight)
-            if rings is not None
-            else np.zeros(legal.shape)
-        )
-        anchor = choose(legal, contact)
+        if rings is None:
+            score_map = np.zeros(legal.shape)
+        elif nest_alpha == 0.0:
+            # Fast path: today's raw rounded halo counts, unnormalized.
+            score_map = contact_map(attraction, rings[angle], edge_weight)
+        else:
+            contact = contact_map(attraction, rings[angle], edge_weight)
+            score_map = (1.0 - nest_alpha) * (contact / rings[angle].sum())
+            if use_nest:
+                score_map = score_map + nest_alpha * (nest_map(fused_full_occ, full) / full.sum())
+        anchor = choose(legal, score_map)
         if anchor is None:
             continue
-        score = float(contact[anchor])
+        score = float(score_map[anchor])
         key = (-score, anchor[0], anchor[1])
         if best is None or key < best[0]:
             best = (key, anchor, angle, score)
@@ -208,14 +235,15 @@ def _best_spot_bounded(
 
 
 def _pack_bounded(
-    pieces, border, prerotated, boundary, rings, choose, order, validate, edge_weight
+    pieces, border, prerotated, boundary, rings, choose, order, validate, edge_weight, nest_alpha
 ):
     """Raft-fusion greedy pack (ADR-015). A piece is FUSED iff body != full at
     any angle (i.e. it carries a gate-accepted cut, ADR-014). Fused pieces may
     nest bodies over each other's rafts and fuse raft-with-raft; their bodies
     never overlap. A non-fused piece packs with strict full-shadow collision
-    both ways. Each plate tracks three grids: union of fused bodies, union of
-    non-fused fulls, and union of ALL fulls."""
+    both ways. Each plate tracks four grids: union of fused bodies, union of
+    non-fused fulls, union of ALL fulls, and union of fused fulls (nest_alpha
+    attraction, ADR-015)."""
     plate_shape = border.shape
     fused = [
         any(not np.array_equal(boundary[i][a], prerotated[i][a]) for a in prerotated[i])
@@ -230,6 +258,7 @@ def _pack_bounded(
     body_plates: list[np.ndarray] = []  # fused bodies
     full_nf_plates: list[np.ndarray] = []  # non-fused fulls
     full_all_plates: list[np.ndarray] = []  # every full
+    fused_full_plates: list[np.ndarray] = []  # fused fulls (nest attraction, ADR-015)
     placements: list[Placement] = []
     for i in order:
         piece_rings = rings[i] if rings is not None else None
@@ -239,6 +268,7 @@ def _pack_bounded(
                 body_plates[idx],
                 full_nf_plates[idx],
                 full_all_plates[idx],
+                fused_full_plates[idx],
                 fused[i],
                 border,
                 prerotated[i],
@@ -246,6 +276,7 @@ def _pack_bounded(
                 piece_rings,
                 choose,
                 edge_weight,
+                nest_alpha,
             )
             if target:
                 plate_idx = idx
@@ -254,11 +285,13 @@ def _pack_bounded(
             body_plates.append(np.zeros(plate_shape, np.uint8))
             full_nf_plates.append(np.zeros(plate_shape, np.uint8))
             full_all_plates.append(np.zeros(plate_shape, np.uint8))
+            fused_full_plates.append(np.zeros(plate_shape, np.uint8))
             plate_idx = len(body_plates) - 1
             target = _best_spot_bounded(
                 body_plates[plate_idx],
                 full_nf_plates[plate_idx],
                 full_all_plates[plate_idx],
+                fused_full_plates[plate_idx],
                 fused[i],
                 border,
                 prerotated[i],
@@ -266,6 +299,7 @@ def _pack_bounded(
                 piece_rings,
                 choose,
                 edge_weight,
+                nest_alpha,
             )
         if target is None:
             raise ValueError(f"piece {i} does not fit an empty plate at any rotation")
@@ -274,6 +308,9 @@ def _pack_bounded(
         full = boundary[i][angle]
         if fused[i]:
             body_plates[plate_idx][row : row + body.shape[0], col : col + body.shape[1]] |= body
+            fused_full_plates[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= (
+                full
+            )
         else:
             full_nf_plates[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
         full_all_plates[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
