@@ -567,15 +567,18 @@ def test_boundary_raft_may_not_overlap_another_body():
     ("anchor", "expected"),
     [
         pytest.param((0, 0), 4.0, id="fully-over-block"),
-        pytest.param((0, 2), 4.0, id="half-off-block-right"),
-        pytest.param((2, 0), 4.0, id="half-off-block-down"),
+        pytest.param((0, 2), 4.0, id="full-within-block-right"),
+        pytest.param((2, 0), 4.0, id="full-within-block-down"),
+        pytest.param((0, 3), 2.0, id="partial-overlap-right"),
+        pytest.param((3, 0), 2.0, id="partial-overlap-down"),
         pytest.param((4, 4), 0.0, id="clear-of-block"),
     ],
 )
 def test_nest_map_counts_overlap_pixels(anchor, expected):
     """nest_map at an anchor = pixels the candidate full would share with the
-    fused-full grid: a 2x2 candidate over a 4x4 occupied block, checked at
-    hand-computed anchors."""
+    fused-full grid: a 2x2 candidate over a 4x4 occupied block. Tests full overlap
+    (within block), partial overlap (candidate hanging off block edge), and no overlap
+    (clear): hand-computed anchors."""
     grid = np.zeros((8, 8), np.uint8)
     grid[0:4, 0:4] = 1
     full = np.ones((2, 2), np.uint8)
