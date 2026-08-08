@@ -704,3 +704,39 @@ def test_fusion_collapsed_angle_is_stricter_not_permissive():
     )
     # collapsed full overlaps A's body at the only anchor -> must spill
     assert max(p.plate for p in placements) == 1
+
+
+def test_nonfused_candidate_attracted_to_fused_full_edge():
+    """Attraction-field fix: a NON-fused candidate's legal boundary is every
+    placed full, so hugging a fused piece's raft edge must earn contact.
+    edge_weight=0 kills border attraction; before the fix the block scored 0
+    everywhere legal and fell to the tie-break anchor (0, 20) with contact 0.
+
+    A's body sits in the MIDDLE of its full (cols 6-9), not touching either
+    edge -- deliberately, so the block's only legal edge (col 20, hugging A's
+    full's right edge) is NOT also adjacent to A's body. That isolates the
+    fix: under the old body_occ|full_nf_occ attraction this edge earns zero
+    contact (nothing placed there), while full_all_occ attraction earns
+    contact from A's full alone. (A body touching the full's right edge, e.g.
+    cols 16-19, would score contact under the OLD formula too, since the
+    body's edge and the full's edge coincide there -- that config can't tell
+    old and new code apart.)"""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 6:10] = 1  # fused: body is a mid-raft strip, clear of both edges
+    av, af = _paired_variants(full, a_body, [0.0])
+    blk = np.ones((4, 4), np.uint8)
+    bv, bf = _paired_variants(blk, blk, [0.0])  # body == full -> non-fused
+    placements = pack(
+        [a_body, blk],
+        (20, 40),
+        prerotated=[av, bv],
+        boundary=[af, bf],
+        order=[0, 1],
+        validate=False,
+        edge_weight=0.0,
+    )
+    block = next(pl for pl in placements if pl.piece == 1)
+    assert block.col == 20  # hugging the fused full's right edge, not floating
+    assert block.row == 1  # probed: ring-over-full overlap peaks off the plate edge
+    assert block.contact == pytest.approx(6.0)  # probed

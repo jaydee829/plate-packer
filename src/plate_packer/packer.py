@@ -170,6 +170,10 @@ def _best_spot_bounded(
     fulls -- strict both ways, since its low-Z material is unknown.
     body_rot and full_rot share a canvas (same shape), so legality maps AND
     directly."""
+    # Attraction mirrors each candidate's LEGAL boundary: a fused body travels
+    # over rafts, so bodies + non-fused fulls attract it; a non-fused full
+    # stops at every placed full, so all fulls attract it.
+    attraction = (body_occ | full_nf_occ | border) if is_fused else (full_all_occ | border)
     best = None
     for angle, body in variants.items():
         full = fullvars[angle]
@@ -187,7 +191,7 @@ def _best_spot_bounded(
         else:
             legal = legal_placement_map(full_all_occ, full) & legal_placement_map(border, full)
         contact = (
-            contact_map(body_occ | full_nf_occ | border, rings[angle], edge_weight)
+            contact_map(attraction, rings[angle], edge_weight)
             if rings is not None
             else np.zeros(legal.shape)
         )
