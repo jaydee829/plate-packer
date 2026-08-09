@@ -537,3 +537,90 @@ def test_pack_budget0_support_aware_threads_nest_alpha(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     assert seen["nest_alpha"] == 0.75
+
+
+def test_pack_threads_consolidate_to_improve(tmp_path, monkeypatch):
+    import plate_packer.cli as cli_mod
+
+    stl_dir = tmp_path / "stls"
+    _write_pieces(stl_dir, 2)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[packing]\nconsolidate = false\n", encoding="utf-8")
+    seen = {}
+    real_improve = cli_mod.improve
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_improve(*args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "improve", spy)
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert seen["consolidate"] is False
+
+
+@pytest.mark.parametrize(
+    ("toml", "expect_line"),
+    [
+        pytest.param("[packing]\n", True, id="default-on-line-present"),
+        pytest.param("[packing]\nconsolidate = false\n", False, id="off-line-absent"),
+    ],
+)
+def test_pack_consolidation_report_line(tmp_path, toml, expect_line):
+    stl_dir = tmp_path / "stls"
+    _write_pieces(stl_dir, 2)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text(toml, encoding="utf-8")
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert ("consolidation:" in result.output) is expect_line
+    report = (tmp_path / "out" / "report.txt").read_text(encoding="utf-8")
+    assert ("consolidation:" in report) is expect_line
+
+
+def test_pack_budget0_has_no_consolidation_line(tmp_path):
+    stl_dir = tmp_path / "stls"
+    _write_pieces(stl_dir, 2)
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(stl_dir),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "0",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert "consolidation:" not in result.output

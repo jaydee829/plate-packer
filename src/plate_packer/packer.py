@@ -326,6 +326,121 @@ def _pack_bounded(
     return sorted(placements, key=lambda p: p.piece)
 
 
+def consolidate(
+    placements,
+    prerotated,
+    boundary,
+    border,
+    choose=None,
+    edge_weight=1.0,
+    nest_alpha=0.0,
+):
+    """Last-plate consolidation post-pass (ADR-017). Repeatedly try to move
+    every piece of the last plate onto earlier plates using the same legality
+    and scoring as packing (_best_spot_bounded); commit a round only if ALL
+    of them relocate (all-or-nothing on scratch state), then repeat on the
+    new last plate. Returns (placements sorted by piece, plates dropped).
+
+    Never worsens: output is the input piece set on <= the input plate count,
+    every move re-verified by the packing legality maps. On pure greedy
+    output the pass is provably a no-op (a spilled piece had no legal earlier
+    anchor when placed, and plates only gain occupancy afterwards) -- it
+    exists for layouts with slack, e.g. improve()'s realized-coarse
+    candidates. boundary=None treats every piece as non-fused (full = body),
+    reproducing single-mask legality. Precondition: placements' plate indices
+    must be contiguous from 0, as pack()/improve() produce; dropped counts
+    successful rounds (each round removes exactly one plate index)."""
+    if not 0.0 <= nest_alpha <= 1.0:
+        raise ValueError(f"nest_alpha must be in [0, 1], got {nest_alpha}")
+    choose = choose or contact_first
+    current = list(placements)
+    if not current:
+        return [], 0
+    fullvars = boundary if boundary is not None else prerotated
+    fused = [
+        any(not np.array_equal(fullvars[i][a], prerotated[i][a]) for a in prerotated[i])
+        for i in range(len(prerotated))
+    ]
+    area = [int(next(iter(fullvars[i].values())).sum()) for i in range(len(prerotated))]
+    plate_shape = border.shape
+    dropped = 0
+    while True:
+        last = max(p.plate for p in current)
+        if last == 0:
+            break
+        keep = [p for p in current if p.plate != last]
+        movers = sorted(
+            (p for p in current if p.plate == last), key=lambda p: area[p.piece], reverse=True
+        )
+        body_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
+        full_nf_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
+        full_all_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
+        fused_full_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
+        for p in keep:
+            body = prerotated[p.piece][p.angle]
+            full = fullvars[p.piece][p.angle]
+            if fused[p.piece]:
+                body_g[p.plate][p.row : p.row + body.shape[0], p.col : p.col + body.shape[1]] |= (
+                    body
+                )
+                fused_full_g[p.plate][
+                    p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]
+                ] |= full
+            else:
+                full_nf_g[p.plate][
+                    p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]
+                ] |= full
+            full_all_g[p.plate][p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]] |= (
+                full
+            )
+        moved = []
+        for p in movers:
+            rings = (
+                {a: contact_ring(m) for a, m in prerotated[p.piece].items()}
+                if getattr(choose, "uses_contact", False)
+                else None
+            )
+            target = plate_idx = None
+            for idx in range(last):
+                target = _best_spot_bounded(
+                    body_g[idx],
+                    full_nf_g[idx],
+                    full_all_g[idx],
+                    fused_full_g[idx],
+                    fused[p.piece],
+                    border,
+                    prerotated[p.piece],
+                    fullvars[p.piece],
+                    rings,
+                    choose,
+                    edge_weight,
+                    nest_alpha,
+                )
+                if target:
+                    plate_idx = idx
+                    break
+            if target is None:
+                # Round fails: keep the LAST COMMITTED state (earlier rounds'
+                # successes survive); this round's moves lived only in
+                # moved/scratch grids and are discarded.
+                return sorted(current, key=lambda p: p.piece), dropped
+            (row, col), angle, score = target
+            body = prerotated[p.piece][angle]
+            full = fullvars[p.piece][angle]
+            if fused[p.piece]:
+                body_g[plate_idx][row : row + body.shape[0], col : col + body.shape[1]] |= body
+                fused_full_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= (
+                    full
+                )
+            else:
+                full_nf_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
+            full_all_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
+            moved.append(Placement(p.piece, plate_idx, row, col, angle, score))
+        current = sorted(keep + moved, key=lambda p: p.piece)
+        dropped += 1
+    return sorted(current, key=lambda p: p.piece), dropped
+
+
 def legal_placement_map(plate: np.ndarray, piece: np.ndarray) -> np.ndarray:
     """Boolean map of anchor positions (top-left) where piece fits on plate.
 

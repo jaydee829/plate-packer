@@ -6,6 +6,7 @@ import pytest
 from plate_packer.packer import (
     Placement,
     bottom_left,
+    consolidate,
     contact_first,
     contact_map,
     contact_ring,
@@ -855,3 +856,148 @@ def test_nest_alpha_out_of_range_raises(alpha):
             validate=False,
             nest_alpha=alpha,
         )
+
+
+# --- consolidate() last-plate post-pass (ADR-017, Task 2) ---
+
+
+def _blocks(*widths):
+    """Single-angle variant dicts for 10-row blocks of the given widths."""
+    return [{0.0: np.ones((10, w), np.uint8)} for w in widths]
+
+
+def _pl(piece, plate, row, col):
+    return Placement(piece, plate, row, col, 0.0, 0.0)
+
+
+@pytest.mark.parametrize(
+    "choose",
+    [
+        pytest.param(bottom_left, id="bottom-left"),
+        pytest.param(contact_first, id="contact-first"),
+        pytest.param(None, id="default-chooser"),
+    ],
+)
+def test_consolidate_moves_last_plate_singleton(choose):
+    """A 10x8 straggler on plate 1 fits plate 0's free right half: one round,
+    one plate dropped. Col 20 hugging the placed 20-wide block is both the
+    first-legal anchor (bottom_left) AND the max-contact anchor (contact_first
+    / the default chooser, which is contact_first) -- probed: all three land
+    on (0, 20). contact_first and the default additionally build rings from
+    `prerotated` and score the anchor at contact 30.0 (top+bottom edges of the
+    8-wide block along the 20-wide neighbor, contact_map's ring convention);
+    bottom_left ignores contact and always records 0.0."""
+    prerot = _blocks(20, 8)
+    placements = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0)]
+    out, dropped = consolidate(
+        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=choose
+    )
+    assert dropped == 1
+    assert [(p.piece, p.plate, p.row, p.col) for p in out] == [(0, 0, 0, 0), (1, 0, 0, 20)]
+    moved = next(p for p in out if p.piece == 1)
+    if choose is bottom_left:
+        assert moved.contact == 0.0
+    else:
+        assert moved.contact > 0.0
+
+
+def test_consolidate_all_or_nothing_aborts_round():
+    """Two stragglers on plate 1; the 8-wide fits plate 0 (cols 20-27) but the
+    6-wide then has only 2 columns left -> the whole round aborts and the
+    input placements come back untouched."""
+    prerot = _blocks(20, 8, 6)
+    placements = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0), _pl(2, 1, 0, 8)]
+    out, dropped = consolidate(
+        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=bottom_left
+    )
+    assert dropped == 0
+    assert out == placements
+
+
+def test_consolidate_collapses_multiple_rounds():
+    """Three plates collapse 3 -> 1: round one moves the 10x6 (plate 2) to
+    plate 0 cols 12-17, round two moves the 10x8 (plate 1) to cols 18-25."""
+    prerot = _blocks(12, 8, 6)
+    placements = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0), _pl(2, 2, 0, 0)]
+    out, dropped = consolidate(
+        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=bottom_left
+    )
+    assert dropped == 2
+    assert [(p.piece, p.plate, p.col) for p in out] == [(0, 0, 0), (1, 0, 18), (2, 0, 12)]
+
+
+def test_consolidate_keeps_earlier_rounds_when_a_later_round_fails():
+    """Round one drops plate 2 (10x6 -> plate 0); round two cannot move the
+    10x14 from plate 1 (only 12 free columns remain) -> result keeps round
+    one's success: 2 plates, dropped == 1."""
+    prerot = _blocks(12, 14, 6)
+    placements = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0), _pl(2, 2, 0, 0)]
+    out, dropped = consolidate(
+        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=bottom_left
+    )
+    assert dropped == 1
+    assert max(p.plate for p in out) == 1
+    assert next(p for p in out if p.piece == 2).plate == 0
+
+
+@pytest.mark.parametrize(
+    ("body_cols", "expected_plates"),
+    [
+        pytest.param((0, 4), 1, id="fused-body-nests-over-raft"),
+        pytest.param(None, 2, id="nonfused-full-collides-stays"),
+    ],
+)
+def test_consolidate_respects_fusion_legality(body_cols, expected_plates):
+    """Straggler whose only earlier-plate anchor overlaps a placed fused full:
+    legal (and taken) iff the straggler is itself fused with a disjoint body.
+    body_cols=None -> body == full -> non-fused -> strict full-shadow -> stays."""
+    full = np.ones((20, 20), np.uint8)
+    a_body = np.zeros((20, 20), np.uint8)
+    a_body[:, 16:] = 1
+    av, af = _paired_variants(full, a_body, [0.0])
+    if body_cols is None:
+        gv, gf = _paired_variants(full, full, [0.0])
+    else:
+        g_body = np.zeros((20, 20), np.uint8)
+        g_body[:, body_cols[0] : body_cols[1]] = 1
+        gv, gf = _paired_variants(full, g_body, [0.0])
+    placements = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0)]
+    out, dropped = consolidate(
+        placements, [av, gv], [af, gf], np.zeros((20, 20), np.uint8), choose=bottom_left
+    )
+    assert max(p.plate for p in out) + 1 == expected_plates
+    assert dropped == (1 if expected_plates == 1 else 0)
+
+
+def test_consolidate_greedy_output_is_tight():
+    """Greedy-tightness converse pin (spec theorem): a piece pack() spilled had
+    no legal earlier anchor at placement time and plates only fill afterwards,
+    so consolidating fresh pack() output must be a no-op. Three 10x8 blocks on
+    a (10, 20) plate: two fit plate 0, the third spills and must stay spilled."""
+    pieces = [np.ones((10, 8), np.uint8)] * 3
+    prerot = [{0.0: p} for p in pieces]
+    placements = pack(pieces, (10, 20), prerotated=prerot, order=[0, 1, 2], validate=False)
+    out, dropped = consolidate(
+        placements, prerot, None, np.zeros((10, 20), np.uint8), choose=bottom_left
+    )
+    assert dropped == 0
+    assert out == placements
+
+
+def test_consolidate_single_plate_is_noop():
+    prerot = _blocks(8)
+    placements = [_pl(0, 0, 0, 0)]
+    out, dropped = consolidate(
+        placements, prerot, None, np.zeros((10, 30), np.uint8), choose=bottom_left
+    )
+    assert dropped == 0
+    assert out == placements
+
+
+def test_consolidate_empty_placements_noop():
+    """No placements -> nothing to consolidate; guards the max() over an
+    empty `current` that would otherwise raise ValueError on the first
+    iteration."""
+    out, dropped = consolidate([], [], None, np.zeros((10, 30), np.uint8), choose=bottom_left)
+    assert out == []
+    assert dropped == 0
