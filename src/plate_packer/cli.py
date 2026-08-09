@@ -296,6 +296,8 @@ def pack_command(
             edge_contact_weight=cfg.edge_contact_weight,
             nest_alpha=cfg.nest_alpha,
             consolidate=cfg.consolidate,
+            restarts=cfg.restarts,
+            straggler_moves=cfg.straggler_moves,
             ordering=cfg.ordering,
             boundary_pieces=full_masks if cfg.support_aware else None,
             validate=False,
@@ -307,7 +309,8 @@ def pack_command(
         improve_line = (
             f"improvement: {res_improve.evaluations} evaluations, "
             f"{res_improve.improvements} improvements, "
-            f"fitness {res_improve.fitness_initial:.4f} -> {res_improve.fitness_final:.4f}"
+            f"fitness {res_improve.fitness_initial:.4f} -> {res_improve.fitness_final:.4f}, "
+            f"restarts {res_improve.restarts_used}/{cfg.restarts}"
         )
         if cfg.consolidate:
             n = res_improve.plates_dropped
