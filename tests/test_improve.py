@@ -319,13 +319,101 @@ def test_improve_restarts_budget_expiry_skips_restarts(monkeypatch):
     assert res.restarts_used == 0
 
 
+# Mixed-size pieces on a plate tight enough to spill to 2 plates under some
+# orderings but not others, at factor=1 (coarse_res_mm == working_res_mm, so
+# coarse == fine and coarse fitness is not saturated at the degenerate 1.0
+# every ordering hits when everything trivially fits one plate, as PIECES on
+# (6, 6) does). Used for the epoch/restart regression pins below (ADR-018
+# review, IMPORTANT 1 and 2): PIECES is too small to make epoch and global
+# state ever diverge, so it can't distinguish the epoch-restructure mutations.
+_MIXED_PIECES = [
+    solid(3, 3),
+    solid(2, 4),
+    solid(4, 2),
+    solid(2, 2),
+    solid(3, 2),
+    solid(2, 3),
+    solid(3, 4),
+]
+_MIXED_RES = dict(working_res_mm=0.1, coarse_res_mm=0.1)  # factor=1
+
+
 def test_improve_restarts_coarse_best_never_worse():
     # Epochs only ADD evaluations after the knob-off stopping point and the
     # global best is monotone, so the best beam coarse fitness cannot regress.
-    kwargs = dict(budget_s=60.0, patience=5, min_improvement=10.0, seed=3)
-    off = improve(PIECES, (6, 6), **kwargs)
-    on = improve(PIECES, (6, 6), restarts=3, **kwargs)
-    assert max(c for c, _, _ in on.beam) >= max(c for c, _, _ in off.beam)
+    # Non-vacuity: PIECES on (6, 6) packs to one saturated plate (fitness 1.0
+    # for every ordering), making the old version of this test true for any
+    # implementation. _MIXED_PIECES on (6, 8) at factor=1 spills to 2 plates
+    # with ordering-sensitive fill, so both sides are genuinely < 1.0 and
+    # restarts=3 strictly beats restarts=0 at this seed (below), not just
+    # ties it.
+    kwargs = dict(budget_s=60.0, patience=5, min_improvement=10.0, seed=2, **_MIXED_RES)
+    off = improve(_MIXED_PIECES, (6, 8), **kwargs)
+    on = improve(_MIXED_PIECES, (6, 8), restarts=3, **kwargs)
+    off_max = max(c for c, _, _ in off.beam)
+    on_max = max(c for c, _, _ in on.beam)
+    assert off_max < 1.0 and on_max < 1.0  # non-vacuity: not the saturated case
+    assert on_max > off_max  # this seed: restarts strictly improve, not just tie
+    assert on_max == pytest.approx(0.4871961805555555)
+    assert off_max == pytest.approx(0.4533420138888889)
+
+
+def test_improve_restarts_epoch_acceptance_and_restart_seeding_pinned():
+    # Mutation-kill regression (ADR-018 review, IMPORTANT 1). Pins a run where
+    # epoch and global state genuinely diverge (mixed pieces, factor=1, some
+    # epochs stall below the historical global best) against three of the
+    # reviewer's four mutations to the epoch loop:
+    #   (a) `if fit > epoch_fit:` -> `if fit > best_fit:` (deletes epoch-basin
+    #       acceptance: gates in-epoch accepts on the ALL-TIME best instead of
+    #       the epoch's own marker)
+    #   (b) the restart call seeded from `epoch_order`/`epoch_best`/epoch fills
+    #       instead of `best_order`/`best`/`best_fills` (restart must resume
+    #       from the GLOBAL best, not the stale epoch it is replacing)
+    #   (c) deleting the `beam_list = _update_beam(...)` call inside the
+    #       restart branch (the restart's own opening evaluation must reach
+    #       the beam like any other evaluation)
+    # Verified live (see task-3-report.md fix-round section): each mutation
+    # applied to improve.py individually changes evaluations/restarts_used/
+    # improvements/fitness_final/beam vs. this pinned baseline, and reverting
+    # restores it.
+    kwargs = dict(budget_s=60.0, patience=3, min_improvement=0.0, restarts=4, seed=1, **_MIXED_RES)
+    res = improve(_MIXED_PIECES, (6, 8), **kwargs)
+    assert res.evaluations == 28
+    assert res.restarts_used == 4
+    assert res.improvements == 2
+    assert res.fitness_final == pytest.approx(0.4871961805555555)
+    assert sorted(round(c, 10) for c, _, _ in res.beam) == [
+        0.4377170139,
+        0.4533420139,
+        0.4533420139,
+        0.4533420139,
+        0.4871961806,
+    ]
+
+
+def test_improve_restarts_global_best_promotion_pinned():
+    # Mutation-kill regression (ADR-018 review, IMPORTANT 1), companion to the
+    # test above. This seed/patience/restarts combination triggers mutation
+    # (d) -- deleting the "if fit > best_fit: best = ...; improvements += 1;
+    # on_improve(...)" promotion block inside the restart branch -- which the
+    # test above does not catch (a restart's opening evaluation does not beat
+    # the historical best at that seed, so the promotion block is a no-op
+    # there). Here a restart's opening evaluation IS a new global best, so
+    # skipping the promotion undercounts res.improvements. Also re-verified
+    # live against mutations (a) and (c), which this fixture also kills.
+    kwargs = dict(budget_s=60.0, patience=8, min_improvement=0.0, restarts=3, seed=20, **_MIXED_RES)
+    res = improve(_MIXED_PIECES, (6, 8), **kwargs)
+    assert res.evaluations == 44
+    assert res.restarts_used == 3
+    assert res.improvements == 2
+    assert res.fitness_final == pytest.approx(0.4871961805555555)
+    assert sorted(round(c, 10) for c, _, _ in res.beam) == [
+        0.4377170139,
+        0.4377170139,
+        0.4533420139,
+        0.4533420139,
+        0.4871961806,
+    ]
 
 
 def test_improve_restarts_same_seed_same_result():
