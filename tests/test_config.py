@@ -255,3 +255,30 @@ def test_consolidate_from_toml(tmp_path):
     cfg_file = tmp_path / "config.toml"
     cfg_file.write_text("[packing]\nconsolidate = false\n", encoding="utf-8")
     assert load_config(cfg_file).consolidate is False
+
+
+def test_restarts_default():
+    assert PackConfig().restarts == 3
+
+
+def test_restarts_from_toml(tmp_path):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("[packing]\nrestarts = 0\n", encoding="utf-8")
+    assert load_config(cfg_file).restarts == 0
+
+
+def test_restarts_negative_rejected(tmp_path):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("[packing]\nrestarts = -1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="restarts"):
+        load_config(cfg_file)
+
+
+def test_straggler_moves_default():
+    assert PackConfig().straggler_moves is True
+
+
+def test_straggler_moves_from_toml(tmp_path):
+    cfg_file = tmp_path / "config.toml"
+    cfg_file.write_text("[packing]\nstraggler_moves = false\n", encoding="utf-8")
+    assert load_config(cfg_file).straggler_moves is False

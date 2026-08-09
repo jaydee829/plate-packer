@@ -398,6 +398,28 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - Plate count becomes the explicit primary objective at selection time (per settled design decision #4). Consolidating a given candidate never lowers that candidate's own Falkenauer (it only ever moves pieces onto plates that already exist). But cross-candidate selection is plate-count-first, so fitness_final MAY be lower than fitness_initial when a fewer-plates candidate wins over a higher-fitness rival — plate count is the primary objective, fitness only breaks ties within equal plate counts (see `improve()` docstring and `test_improve_consolidate_on_prefers_fewer_plates_over_higher_fitness`).
 - Spec: `docs/superpowers/specs/2026-08-08-last-plate-consolidation-design.md` (includes the tightness theorem and its converse pin test).
 
+### ADR-018: Epoch-based restarts + straggler-first perturbation (2026-08-09)
+
+- **Context:** patience-500 diagnostic showed the single-basin ILS cannot
+  reach 3 plates on the Tome corpus (491 evals, no change) — the incumbent
+  only ever perturbs/shakes around the best-known ordering, so move
+  structure, not effort, was the constraint.
+- **Decision:** (1) the `patience` stall becomes a restart trigger: the
+  incumbent restarts from a fresh ordering — rotating straggler-promoted
+  global best, pure random permutation, jittered difficulty — up to
+  `packing.restarts` times (default 3; per-epoch patience). Global
+  best/beam/improvements semantics unchanged; perturbation and shake work
+  against the epoch best. (2) new `_move_straggler_promote` operator (all
+  min-fill-plate pieces to the ordering front, shuffled) in a second move
+  table gated by `packing.straggler_moves` (default true). Library defaults
+  off/0; knob-off byte-identical (pinned).
+- **Guarantee:** coarse global best is monotone vs. restarts=0 on the same
+  seed (epochs only add evaluations). The FINE outcome is expected-better
+  but NOT guaranteed — new beam entries can displace an ordering that would
+  have won at fine resolution.
+- **Also:** `docs/configuration.md` is the single-source knob reference,
+  enforced by tests/test_docs.py (every PackConfig field must appear).
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal
