@@ -219,6 +219,21 @@ def shake(order, placements, fills, rng):
     return order
 
 
+def _restart_order(k, best_order, best_placements, best_fills, seed_ord, rng):
+    """Fresh-basin ordering for restart k (0-based), rotating three diversity
+    sources: 0 = straggler-promoted global best (min-fill plate to the front),
+    1 = pure random permutation, 2 = jittered difficulty (shake of the seed
+    order; shake's moves are placement-independent, so None placements are
+    safe). A single-plate global best has no stragglers to promote and falls
+    through to the random permutation."""
+    mode = k % 3
+    if mode == 0 and len(best_fills) >= 2:
+        return _move_straggler_promote(best_order, best_placements, best_fills, rng)
+    if mode == 2:
+        return shake(seed_ord, None, None, rng)
+    return [int(i) for i in rng.permutation(len(seed_ord))]
+
+
 def improve(
     pieces,
     plate_shape,

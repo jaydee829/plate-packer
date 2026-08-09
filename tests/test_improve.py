@@ -17,6 +17,7 @@ from plate_packer.improve import (
     _move_window_shuffle,
     _prerotate_multi_res,
     _reinsert,
+    _restart_order,
     _scale_placements,
     _update_beam,
     falkenauer,
@@ -216,6 +217,39 @@ def test_shake_returns_valid_permutation():
     rng = np.random.default_rng(3)
     result = shake(ORDER, _fixture_placements(), FILLS, rng)
     assert sorted(result) == ORDER
+
+
+def test_restart_order_k0_promotes_stragglers():
+    rng = np.random.default_rng(0)
+    result = _restart_order(0, ORDER, _fixture_placements(), FILLS, ORDER, rng)
+    assert result == [2, 0, 1]
+
+
+def test_restart_order_k0_single_plate_falls_through_to_permutation():
+    placements = [Placement(0, 0, 0, 0, 0.0), Placement(1, 0, 0, 5, 0.0)]
+    rng = np.random.default_rng(0)
+    result = _restart_order(0, [0, 1], placements, [0.5], [0, 1], rng)
+    assert sorted(result) == [0, 1]
+
+
+def test_restart_order_k1_is_permutation():
+    rng = np.random.default_rng(0)
+    result = _restart_order(1, ORDER, _fixture_placements(), FILLS, ORDER, rng)
+    assert sorted(result) == ORDER
+
+
+def test_restart_order_k2_jitters_seed_order():
+    # Probe verified: shake changes the order at seed 0
+    rng = np.random.default_rng(0)
+    result = _restart_order(2, ORDER, _fixture_placements(), FILLS, ORDER, rng)
+    assert sorted(result) == ORDER
+    assert result != ORDER
+
+
+def test_restart_order_k3_wraps_to_case_0():
+    a = _restart_order(3, ORDER, _fixture_placements(), FILLS, ORDER, np.random.default_rng(5))
+    b = _restart_order(0, ORDER, _fixture_placements(), FILLS, ORDER, np.random.default_rng(5))
+    assert a == b
 
 
 PIECES = [solid(2, 2), solid(2, 2), solid(2, 2)]
