@@ -11,6 +11,7 @@ from plate_packer.improve import (
     ImproveResult,
     _move_random_reinsert,
     _move_random_swap,
+    _move_straggler_promote,
     _move_targeted_reinsert,
     _move_targeted_swap,
     _move_window_shuffle,
@@ -80,8 +81,78 @@ def _fixture_placements():
     ]
 
 
+def _two_straggler_placements():
+    # plate 0 (fill 0.9): piece 0; plate 1 (fill 0.1): pieces 1, 2
+    return [
+        Placement(0, 0, 0, 0, 0.0, contact=8.0),
+        Placement(1, 1, 0, 0, 0.0, contact=2.0),
+        Placement(2, 1, 0, 5, 0.0, contact=1.0),
+    ]
+
+
 FILLS = [0.9, 0.1]
 ORDER = [0, 1, 2]
+
+
+def test_straggler_promote_single_mover_exact():
+    # movers = [2] (plate 1 is min-fill); a one-element shuffle is itself, so
+    # the result is fully determined: [2] + rest [0, 1] in relative order.
+    rng = np.random.default_rng(0)
+    result = _move_straggler_promote(ORDER, _fixture_placements(), FILLS, rng)
+    assert result == [2, 0, 1]
+
+
+def test_straggler_promote_front_block_is_donor_plate():
+    rng = np.random.default_rng(0)
+    result = _move_straggler_promote(ORDER, _two_straggler_placements(), FILLS, rng)
+    assert set(result[:2]) == {1, 2}
+    assert result[2] == 0
+
+
+def test_straggler_promote_single_plate_falls_back():
+    placements = [Placement(0, 0, 0, 0, 0.0), Placement(1, 0, 0, 5, 0.0)]
+    rng = np.random.default_rng(1)
+    result = _move_straggler_promote([0, 1], placements, [0.5], rng)
+    assert sorted(result) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [improve_mod._MOVES, improve_mod._MOVES_STRAGGLER],
+    ids=["default", "straggler"],
+)
+def test_move_table_weights_sum_to_one(table):
+    assert sum(w for w, _ in table) == pytest.approx(1.0)
+
+
+def test_default_table_excludes_straggler_promote():
+    # Guards knob-off byte-identity: the legacy table must not gain the move.
+    assert all(m is not _move_straggler_promote for _, m in improve_mod._MOVES)
+    assert any(m is _move_straggler_promote for _, m in improve_mod._MOVES_STRAGGLER)
+
+
+def test_perturb_default_equals_explicit_default_table():
+    a = perturb(ORDER, _fixture_placements(), FILLS, np.random.default_rng(7))
+    b = perturb(ORDER, _fixture_placements(), FILLS, np.random.default_rng(7), improve_mod._MOVES)
+    assert a == b
+
+
+def test_perturb_straggler_table_reaches_promote():
+    # Table entries are direct function references, so monkeypatching the
+    # module attribute cannot intercept -- rebuild the table with a spy in the
+    # promote slot and sweep seeds until its 10% probability slot is hit.
+    calls = []
+
+    def spy(order, placements, fills, rng):
+        calls.append(True)
+        return _move_straggler_promote(order, placements, fills, rng)
+
+    table = [
+        (w, spy if m is _move_straggler_promote else m) for w, m in improve_mod._MOVES_STRAGGLER
+    ]
+    for s in range(200):
+        perturb(ORDER, _fixture_placements(), FILLS, np.random.default_rng(s), table)
+    assert calls
 
 
 @pytest.mark.parametrize(
@@ -91,9 +162,10 @@ ORDER = [0, 1, 2]
         _move_targeted_swap,
         _move_random_swap,
         _move_random_reinsert,
+        _move_straggler_promote,
         _move_window_shuffle,
     ],
-    ids=["t-reinsert", "t-swap", "r-swap", "r-reinsert", "window"],
+    ids=["t-reinsert", "t-swap", "r-swap", "r-reinsert", "s-promote", "window"],
 )
 def test_moves_return_valid_permutations(move):
     rng = np.random.default_rng(42)

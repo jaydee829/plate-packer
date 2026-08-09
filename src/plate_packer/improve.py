@@ -166,6 +166,19 @@ def _move_targeted_swap(order, placements, fills, rng):
     return order
 
 
+def _move_straggler_promote(order, placements, fills, rng):
+    """All pieces of the min-fill plate to the ordering front (shuffled), so
+    greedy seats them first on empty plates and packs the rest around them;
+    non-movers keep their relative order."""
+    if len(fills) < 2:
+        return _move_random_reinsert(order, placements, fills, rng)
+    donor = int(np.argmin(fills))
+    movers = [p.piece for p in placements if p.plate == donor]
+    mover_set = set(movers)
+    shuffled = [movers[int(k)] for k in rng.permutation(len(movers))]
+    return shuffled + [x for x in order if x not in mover_set]
+
+
 _MOVES = [
     (0.45, _move_targeted_reinsert),
     (0.25, _move_targeted_swap),
@@ -175,16 +188,27 @@ _MOVES = [
 ]
 _RANDOM_MOVES = [_move_random_swap, _move_random_reinsert, _move_window_shuffle]
 
+# Weight shaved from the two targeted moves; promote is a large destructive
+# move, 10% is enough (ADR-018).
+_MOVES_STRAGGLER = [
+    (0.40, _move_targeted_reinsert),
+    (0.20, _move_targeted_swap),
+    (0.15, _move_random_swap),
+    (0.10, _move_random_reinsert),
+    (0.10, _move_straggler_promote),
+    (0.05, _move_window_shuffle),
+]
 
-def perturb(order, placements, fills, rng):
-    """One weighted-random move applied to a copy of order."""
+
+def perturb(order, placements, fills, rng, moves=_MOVES):
+    """One weighted-random move from the active table applied to a copy of order."""
     r = float(rng.random())
     acc = 0.0
-    for prob, move in _MOVES:
+    for prob, move in moves:
         acc += prob
         if r < acc:
             return move(order, placements, fills, rng)
-    return _MOVES[-1][1](order, placements, fills, rng)
+    return moves[-1][1](order, placements, fills, rng)
 
 
 def shake(order, placements, fills, rng):
