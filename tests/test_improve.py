@@ -290,6 +290,73 @@ def test_improve_stall_stop_counts_evaluations():
     assert res.evaluations == 4  # 1 initial + 3 stalled
 
 
+def test_improve_restarts_negative_rejected():
+    with pytest.raises(ValueError, match="restarts"):
+        improve(PIECES, (6, 6), budget_s=0.0, restarts=-1)
+
+
+def test_improve_restarts_zero_reports_zero_used():
+    res = improve(PIECES, (6, 6), budget_s=60.0, patience=3, min_improvement=10.0)
+    assert res.restarts_used == 0
+
+
+def test_improve_restarts_extend_the_stalled_search():
+    # patience=3 with unmeetable min_improvement: an epoch is its opening
+    # evaluation plus 3 stalled ones. Base run: 1 initial + 3 = 4. Each
+    # restart adds 1 restart evaluation + 3 stalled: 4 + 2 * 4 = 12.
+    kwargs = dict(budget_s=60.0, patience=3, min_improvement=10.0)
+    base = improve(PIECES, (6, 6), **kwargs)
+    res = improve(PIECES, (6, 6), restarts=2, **kwargs)
+    assert base.evaluations == 4
+    assert res.evaluations == 12
+    assert res.restarts_used == 2
+
+
+def test_improve_restarts_budget_expiry_skips_restarts(monkeypatch):
+    monkeypatch.setattr("plate_packer.improve.time.monotonic", _FakeClock(0))
+    res = improve(PIECES, (6, 6), budget_s=0.2, patience=10**9, min_improvement=0.0, restarts=5)
+    assert res.evaluations == 1
+    assert res.restarts_used == 0
+
+
+def test_improve_restarts_coarse_best_never_worse():
+    # Epochs only ADD evaluations after the knob-off stopping point and the
+    # global best is monotone, so the best beam coarse fitness cannot regress.
+    kwargs = dict(budget_s=60.0, patience=5, min_improvement=10.0, seed=3)
+    off = improve(PIECES, (6, 6), **kwargs)
+    on = improve(PIECES, (6, 6), restarts=3, **kwargs)
+    assert max(c for c, _, _ in on.beam) >= max(c for c, _, _ in off.beam)
+
+
+def test_improve_restarts_same_seed_same_result():
+    kwargs = dict(
+        budget_s=60.0, patience=3, min_improvement=10.0, seed=7, restarts=2, straggler_moves=True
+    )
+    a = improve(PIECES, (6, 6), **kwargs)
+    b = improve(PIECES, (6, 6), **kwargs)
+    assert a.placements == b.placements
+    assert (a.evaluations, a.restarts_used) == (b.evaluations, b.restarts_used)
+
+
+@pytest.mark.parametrize(
+    "flag, expected_table", [(False, "_MOVES"), (True, "_MOVES_STRAGGLER")], ids=["off", "on"]
+)
+def test_improve_straggler_moves_selects_table(monkeypatch, flag, expected_table):
+    # improve() resolves `perturb` from module globals at call time, so a
+    # module-attribute spy intercepts (same pattern as the consolidate spies).
+    seen = []
+    real = improve_mod.perturb
+
+    def spy(order, placements, fills, rng, moves):
+        seen.append(moves)
+        return real(order, placements, fills, rng, moves)
+
+    monkeypatch.setattr(improve_mod, "perturb", spy)
+    improve(PIECES, (6, 6), budget_s=60.0, patience=2, min_improvement=10.0, straggler_moves=flag)
+    assert seen
+    assert all(m is getattr(improve_mod, expected_table) for m in seen)
+
+
 def test_improve_budget_stop_terminates_before_any_iteration(monkeypatch):
     # Budget already exhausted when the first while-guard is checked: the loop
     # must not run, leaving only the initial evaluation. _FakeClock(0) fails the

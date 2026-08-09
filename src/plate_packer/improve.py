@@ -30,6 +30,7 @@ class ImproveResult:
     fitness_final: float  # best fine fitness among {seed} U beam
     beam: list = field(default_factory=list)  # (coarse_fit, fine_fit, n_plates) per survivor
     plates_dropped: int = 0  # by the consolidation pass, for the returned winner
+    restarts_used: int = 0  # epoch restarts actually performed (< restarts if budget expired)
 
 
 def plate_fills(placements, piece_px, usable_px) -> list[float]:
@@ -252,6 +253,8 @@ def improve(
     edge_contact_weight=1.0,
     nest_alpha=0.0,
     consolidate=False,
+    restarts=0,
+    straggler_moves=False,
     ordering="difficulty",
     boundary_pieces=None,
     validate=True,
@@ -324,7 +327,25 @@ def improve(
     every fine candidate and selects the winner by plate count first,
     fitness second; plates_dropped reports the winner's drops. Off (default)
     preserves pure fitness selection.
+
+    restarts (default 0) turns the patience stall into a restart trigger:
+    instead of terminating, the search restarts its incumbent from a fresh
+    seed ordering -- rotating straggler-promoted global best, pure random
+    permutation, and jittered difficulty (_restart_order) -- up to `restarts`
+    times before the stall terminates as before. `patience` is therefore
+    per-epoch when restarts > 0. Epochs only add evaluations after the point
+    where a restarts=0 run would stop, and the coarse global best is monotone
+    across epochs, so the coarse outcome never regresses vs. restarts=0 on
+    the same seed; the FINE outcome is expected-better but NOT guaranteed
+    (new beam entries can displace an ordering that would have won at fine
+    resolution). straggler_moves=True adds the straggler-promote operator to
+    the perturbation move table (all min-fill-plate pieces to the ordering
+    front); False keeps the exact legacy table. restarts_used in the result
+    counts restarts actually performed (< restarts when the wall-clock budget
+    expires first).
     """
+    if restarts < 0:
+        raise ValueError(f"restarts must be >= 0, got {restarts}")
     choose = choose or contact_first
     rng = np.random.default_rng(seed)
 
@@ -406,37 +427,64 @@ def improve(
 
     start = time.monotonic()
     seed_ord = seed_order(pieces, ordering)
+    moves = _MOVES_STRAGGLER if straggler_moves else _MOVES
 
     best_order = seed_ord
     best, best_fit = eval_coarse(best_order)
     evaluations, improvements = 1, 0
-    marker, evals_since_marker, fails = best_fit, 0, 0
-    incumbent = best_order
+    restarts_used = 0
+    # Epoch state: the basin being explored. In epoch 1 it coincides with the
+    # global best (they start equal and update together), which keeps
+    # restarts=0 byte-identical to the single-basin loop: same draws, same
+    # accepts, same beam updates.
+    epoch_best, epoch_order, epoch_fit = best, best_order, best_fit
+    marker, evals_since_marker, fails = epoch_fit, 0, 0
+    incumbent = epoch_order
     beam_list = _update_beam([], best_order, best_fit, beam)
 
     while time.monotonic() - start < budget_s:
-        fills = plate_fills(best, coarse_piece_px, coarse_usable)
-        candidate = perturb(incumbent, best, fills, rng)
+        fills = plate_fills(epoch_best, coarse_piece_px, coarse_usable)
+        candidate = perturb(incumbent, epoch_best, fills, rng, moves)
         result, fit = eval_coarse(candidate)
         evaluations += 1
         evals_since_marker += 1
-        if fit > best_fit:
-            best, best_order, best_fit = result, candidate, fit
+        if fit > epoch_fit:
+            epoch_best, epoch_order, epoch_fit = result, candidate, fit
             incumbent = candidate
-            improvements += 1
             fails = 0
-            beam_list = _update_beam(beam_list, best_order, best_fit, beam)
-            if on_improve is not None:
-                on_improve(evaluations, max(p.plate for p in best) + 1, best_fit)
-            if best_fit - marker >= min_improvement:
-                marker, evals_since_marker = best_fit, 0
+            beam_list = _update_beam(beam_list, candidate, fit, beam)
+            if fit > best_fit:
+                best, best_order, best_fit = result, candidate, fit
+                improvements += 1
+                if on_improve is not None:
+                    on_improve(evaluations, max(p.plate for p in best) + 1, best_fit)
+            if epoch_fit - marker >= min_improvement:
+                marker, evals_since_marker = epoch_fit, 0
         else:
             fails += 1
             if fails >= SHAKE_AFTER:
-                incumbent = shake(best_order, best, fills, rng)
+                incumbent = shake(epoch_order, epoch_best, fills, rng)
                 fails = 0
         if evals_since_marker >= patience:
-            break
+            if restarts_used >= restarts:
+                break
+            # Restart: fresh basin (ADR-018). The restart ordering is its
+            # epoch's opening evaluation -- it counts toward the budget and
+            # competes for the beam and the global best like any other.
+            best_fills = plate_fills(best, coarse_piece_px, coarse_usable)
+            candidate = _restart_order(restarts_used, best_order, best, best_fills, seed_ord, rng)
+            restarts_used += 1
+            result, fit = eval_coarse(candidate)
+            evaluations += 1
+            epoch_best, epoch_order, epoch_fit = result, candidate, fit
+            incumbent = candidate
+            marker, evals_since_marker, fails = fit, 0, 0
+            beam_list = _update_beam(beam_list, candidate, fit, beam)
+            if fit > best_fit:
+                best, best_order, best_fit = result, candidate, fit
+                improvements += 1
+                if on_improve is not None:
+                    on_improve(evaluations, max(p.plate for p in best) + 1, best_fit)
 
     def fine_pack(order):
         result = pack(
@@ -519,4 +567,5 @@ def improve(
         fitness_final,
         beam_out,
         plates_dropped,
+        restarts_used,
     )
