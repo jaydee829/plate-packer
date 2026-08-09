@@ -1,0 +1,55 @@
+# Configuration Reference
+
+All knobs live in `config.toml` (or a file passed via `plate-packer pack
+--config`). **Every key is optional**: a missing file or missing key falls
+back to the default below; unknown keys are ignored. Values are validated on
+load — a bad value fails fast with the messages noted per knob.
+
+**Single-source rule:** this file documents every `PackConfig` field.
+`tests/test_docs.py` fails CI if a knob is added without documenting it here.
+
+**Library-vs-config layering:** the search knobs `nest_alpha`,
+`consolidate`, `restarts`, and `straggler_moves` default OFF/0 in the
+library API (`pack()`, `improve()`) and ON here — library callers opt in
+explicitly; the CLI opts in via this config.
+
+## `[printer]`
+
+| key | type | default | constraints | meaning |
+|-----|------|---------|-------------|---------|
+| `plate_mm` | `[float, float]` | `[197.0, 122.0]` | two positive numbers | Usable build-plate size in mm, `[width (X), depth (Y)]`. Default: Anycubic Photon Mono X 6K. |
+| `build_height_mm` | float | `245.0` | > 0 | Maximum print height. Taller pieces are hard per-piece errors before packing starts (never mysterious spillover). |
+
+## `[packing]`
+
+| key | type | default | constraints | meaning |
+|-----|------|---------|-------------|---------|
+| `working_res_mm` | float | `0.1` | integer multiple of the canonical cache resolution 0.05 | Raster resolution (mm/px) the packer works at. Cached footprints are stored at 0.05 mm/px and downsampled on load (ADR-009). |
+| `spacing_mm` | float | `1.0` | >= 0 | True minimum gap between pieces, applied by dilation at load time (ADR-010); the packer itself is margin-unaware. Bump for beefier supports. |
+| `edge_margin_mm` | float | `0.0` | >= 0 | Dead border of the plate masked off as unusable. |
+| `rotations` | int | `8` | >= 1 | **Legacy.** Uniform rotation count for direct library `pack(rotations=)` calls; the CLI ignores it — the CLI's rotation set is shape-aware angles (`angle_cap`, `min_edge_frac`) unioned with the `safety_grid` backstop (ADR-012). |
+| `improve_budget_s` | float | `2700.0` | >= 0 | Wall-clock budget for the coarse ordering search. `0` = plain greedy (no search). Fine refinement afterwards is NOT budgeted: total runtime is roughly budget + (beam+1) fine packs. |
+| `min_improvement` | float | `0.005` | >= 0 | Cumulative coarse-fitness gain that resets the stall marker; smaller values make the search more patient with slow progress. |
+| `patience` | int | `30` | >= 1 | Coarse evaluations without `min_improvement` gain before the search stalls. With `restarts > 0` the stall triggers a restart instead of stopping, so patience is per-epoch (ADR-018). |
+| `seed` | int | `0` | — | RNG seed for the ordering search. Deterministic per seed when the stall stop fires before the budget (see key_facts.md). |
+| `placement` | str | `"contact"` | `"contact"` or `"bottom_left"` | Placement heuristic: highest-contact anchor, or lowest-then-leftmost. |
+| `coarse_res_mm` | float | `0.4` | integer multiple of `working_res_mm`, >= it | Resolution of the coarse search raster. Coarse masks are conservative supersets, so coarse-legal implies fine-legal (ADR-012). |
+| `beam` | int | `5` | >= 1 | Number of best distinct orderings re-packed at fine resolution after the coarse search. |
+| `angle_cap` | int | `12` | >= 1 | Maximum shape-aware rotation candidates per piece (ADR-012). |
+| `min_edge_frac` | float | `0.1` | in (0, 1] | Minimum fraction of a piece's outline an edge must span to nominate its angle (ADR-012). |
+| `safety_grid` | int | `16` | >= 0 | Uniform-rotation backstop unioned with the shape-aware angles; `0` disables (ADR-012). |
+| `edge_contact_weight` | float | `1.0` | >= 0 | Weight of plate-border pixels in the contact score; > 1 favors hugging the plate edge. |
+| `nest_alpha` | float | `0.5` | in [0, 1] | Anchor-score blend on the raft-fusion path: `(1-a)*contact + a*nesting`. `0` = pure contact scoring (ADR-016). |
+| `consolidate` | bool | `true` | — | Beam-aware last-plate consolidation post-pass: every fine candidate is consolidated and the winner is chosen plate-count-first (ADR-017). |
+| `restarts` | int | `3` | >= 0 | Epoch restarts on search stall: instead of stopping, restart from a fresh ordering (rotating straggler-promoted best, random permutation, jittered difficulty). `0` = single-basin ILS (ADR-018). |
+| `straggler_moves` | bool | `true` | — | Adds the straggler-promote perturbation (all min-fill-plate pieces to the ordering front) to the search's move table (ADR-018). |
+| `ordering` | str | `"difficulty"` | `"difficulty"` or `"area"` | Greedy seed order: area x elongation descending, or legacy largest-area-first. |
+| `support_aware` | bool | `false` | — | Opt-in: pack on the base-excluded `model_body` footprint, recovering interior concavity; enables raft-fusion nesting (ADR-013, ADR-015). |
+| `support_cut_cap_mm` | float | `3.0` | > 0 | Base-cut detector search window AND the hard ceiling of the raft-fusion zone — geometry above it never overlaps (ADR-014, ADR-015). |
+
+## `[paths]`
+
+| key | type | default | constraints | meaning |
+|-----|------|---------|-------------|---------|
+| `footprints_dir` | path | `footprints` | — | Content-addressed footprint cache (shared with stl_curator, ADR-009). |
+| `output_dir` | path | `plates` | — | Where `plate_NN.stl` and `report.txt` land. |
