@@ -558,8 +558,10 @@ def test_improve_consolidate_off_never_calls_consolidate(monkeypatch):
 # Shared fixture for the plate-count-first gate tests below: 4 pieces (two
 # 450px "big" rects, two 20px "small" rects) on a (10, 100) plate (usable =
 # 1000px, no margin), so per-plate fills land on tidy fractions. Falkenauer
-# values below were probed with a throwaway script (not hand-derived) --
-# see task-3-report.md for the probe transcript.
+# = mean of squared fills: rival (0.9, 0.02, 0.02) ->
+# (0.81+0.0004+0.0004)/3 = 0.2702666...; consolidated (0.47, 0.47) ->
+# (0.2209+0.2209)/2 = 0.2209; greedy 3-plate (0.9, 0.9, 0.08) ->
+# (0.81+0.81+0.0064)/3 = 0.5421333...
 def _gate_pieces():
     return [solid(9, 50), solid(9, 50), solid(2, 10), solid(2, 10)]
 

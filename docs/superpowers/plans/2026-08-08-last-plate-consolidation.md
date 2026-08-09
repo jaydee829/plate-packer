@@ -689,6 +689,8 @@ git commit -m "feat: CLI threads packing.consolidate; consolidation report line"
 
 - [ ] **Step 1: Append ADR-017 to `decisions.md`** (match the file's Context/Decision/Alternatives/Consequences format, dated 2026-08-08, inserted between ADR-016's last line and `## Usage Tips`):
 
+> **Superseded during the final review:** the "never below fitness_initial" claim below is false — see the corrected ADR-017 in docs/project_notes/decisions.md and the spec's Beam-aware integration section (fitness_final may drop when a fewer-plates candidate wins).
+
 ```markdown
 ### ADR-017: Last-plate consolidation pass (2026-08-08)
 

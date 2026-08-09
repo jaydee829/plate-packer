@@ -312,7 +312,11 @@ def pack_command(
         if cfg.consolidate:
             n = res_improve.plates_dropped
             consolidation_line = (
-                f"consolidation: dropped {n} plate(s)" if n else "consolidation: no plates dropped"
+                f"consolidation: dropped {n} plate"
+                if n == 1
+                else f"consolidation: dropped {n} plates"
+                if n
+                else "consolidation: no plates dropped"
             )
     elif cfg.support_aware:
         prerot, bound = [], []
