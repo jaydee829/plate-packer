@@ -1,6 +1,7 @@
 """CLI smoke tests over a tmp tree with synthetic STLs."""
 
 import json
+from pathlib import Path
 
 import pytest
 import trimesh
@@ -46,6 +47,47 @@ def stl_tree(tmp_path):
     trimesh.creation.box(extents=(4, 2, 1)).export(root / "brick.stl")
     trimesh.creation.box(extents=(2, 2, 2)).export(tmp_path / "models" / "cube.stl")
     return tmp_path / "models"
+
+
+@pytest.mark.parametrize("via_config", [True, False])
+def test_pack_skips_nested_output_on_rerun(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, via_config: bool
+) -> None:
+    src = _setup(tmp_path, monkeypatch, boxes=((8, 8, 5),))
+    (src / "nested").mkdir()
+    nested = src / "nested" / "source.stl"
+    _write_box(nested)
+    out = src / "plates"
+    out.mkdir()
+    _write_box(out / "plate_01.stl")
+    args = ["pack", str(src), "--budget", "0"]
+    if via_config:
+        (tmp_path / "config.toml").write_text(
+            TEST_CONFIG + '\n[paths]\noutput_dir = "models/plates"\n', encoding="utf-8"
+        )
+    else:
+        args.extend(["--out", "models/plates"])
+
+    seen: list[Path] = []
+
+    def record_input(path: Path) -> str:
+        seen.append(path)
+        return file_sha256(path)
+
+    monkeypatch.setattr("plate_packer.cli.file_sha256", record_input)
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert seen == [src / "box0.stl", nested]
+
+
+def test_pack_rejects_output_equal_to_scan_root(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _setup(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["pack", str(src), "--out", "models", "--budget", "0"])
+    assert result.exit_code == 2
+    assert "output directory" in result.output
+    assert not (src / "plate_01.stl").exists()
 
 
 def test_footprints_writes_contract_docs(stl_tree, tmp_path):

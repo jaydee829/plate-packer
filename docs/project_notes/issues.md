@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-19 - #15 - Keep generated plates out of recursive packing inputs
+- **Status**: Fix implemented on `fix/exclude-nested-output`.
+- **Description**: Exclude the active nested output tree during pack discovery. Reject a scan root equal to the output directory.
+- **URL**: https://github.com/jaydee829/plate-packer/issues/15
+
 ### 2026-08-08 - CONSOLIDATION: Beam-aware last-plate consolidation pass (ADR-017)
 - **Status**: Completed, awaiting baseline + merge
 - **Description**: `packer.consolidate()` re-places each last-plate piece onto earlier plates (largest-full-area first, first-fit plates, same `_best_spot_bounded` legality + ADR-016 scoring), all-or-nothing per round on scratch state (failed round keeps last committed state), looping until failure. improve() (`consolidate=False` lib / `packing.consolidate=true` config) consolidates EVERY fine candidate and selects plate-count-first, fitness-second (gated: knob-off = pure-fitness, byte-identical). `ImproveResult.plates_dropped`; CLI report line (echo + report.txt), improve path only. **Greedy-tightness theorem**: pure greedy output provably cannot consolidate (spilled ⇒ no legal earlier anchor then, plates only fill after), so budget-0 paths skip the pass; the exploitable slack lives in realized-coarse candidates (block-max-conservative masks scale to fine with room). Fitness caveat: fitness_final MAY drop below fitness_initial when a fewer-plates candidate wins — plate count is the primary objective; per-candidate fitness never lowered. Spec: `docs/superpowers/specs/2026-08-08-last-plate-consolidation-design.md`.

@@ -14,6 +14,11 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 <!-- Add new entries below in reverse-chronological order (newest first). -->
 
+### 2026-12-19 - [#15](https://github.com/jaydee829/plate-packer/issues/15) - Repacking included previous plate exports
+- **Root cause**: Recursive discovery had no information about the active output directory.
+- **Solution**: Filter resolved paths under nested output directories during pack scans. Reject identical input and output directories before packing. Explicit file inputs remain supported.
+- **Prevention**: CLI tests check which meshes reach hashing with both configured and command-line output paths.
+
 ### 2026-08-07 - detector reach map lost a band to float32 + offset
 - **Issue**: Support-aware footprints detected the cut depth wrong, landing too shallow. Real `*_supported.stl` tests showed 0% reduction; synthetic slab unit tests still passed (uncaught by the unit suite).
 - **Root Cause**: The single-pass top-reach map computed `reach[px] = max_Z - z0 + 1.0` stored in a float32 canvas. Near ~1.5 mm (the reach value), float32 ULP (unit in last place) of ~1e-6 mm lost the sub-millimeter fraction; `area(d) = sum(reach > d)` then dropped raft-top pixels one `BAND_MM` (0.25 mm) early, cutting the body mask shallower than intended. The 0.25 mm error cascaded: the area-knee detector then found its knee at the wrong height, excluding too much of the raft.
