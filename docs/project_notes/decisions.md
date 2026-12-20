@@ -407,12 +407,16 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - **Decision:** (1) the `patience` stall becomes a restart trigger: the
   incumbent restarts from a fresh ordering — rotating straggler-promoted
   global best, pure random permutation, jittered difficulty — up to
-  `packing.restarts` times (default 3; per-epoch patience). Global
+  `packing.restarts` times (originally 3, now 0, per-epoch patience). Global
   best/beam/improvements semantics unchanged; perturbation and shake work
   against the epoch best. (2) new `_move_straggler_promote` operator (all
   min-fill-plate pieces to the ordering front, shuffled) in a second move
   table gated by `packing.straggler_moves` (default true). Library defaults
   off/0; knob-off byte-identical (pinned).
+- **Amended 2026-12-20.** Restarts are opt-in (default 0) by project decision.
+  The [PR #14 ablation](issues.md#2026-12-19---pr-14-tome-ablation) used only
+  seed 0. All four runs needed four plates. With straggler moves on, restarts
+  added 16 minutes for the same placements. Revisit after testing more seeds.
 - **Guarantee:** coarse global best is monotone vs. restarts=0 on the same
   seed (epochs only add evaluations). The FINE outcome is expected-better
   but NOT guaranteed — new beam entries can displace an ordering that would

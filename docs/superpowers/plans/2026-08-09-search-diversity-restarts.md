@@ -1,5 +1,7 @@
 # Search Diversity (Epoch Restarts + Straggler Moves + Config Reference) Implementation Plan
 
+Historical plan. The 2026-12-20 amendment to ADR-018 changed the restart default to zero.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Break the 4-plate search plateau by adding epoch-based restarts and a straggler-first perturbation operator to `improve()`, plus a single-source config-knob reference doc.

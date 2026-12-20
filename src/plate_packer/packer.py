@@ -498,6 +498,8 @@ def consolidate(
             residents = sorted(keep, key=lambda p: (area[p.piece], p.piece))
             for resident in residents[:ejection_trials]:
                 fixed = [p for p in keep if p.piece != resident.piece]
+                # Seat the resident last regardless of size so it cannot reclaim
+                # the opening meant for the stranded pieces.
                 result = try_round(fixed, [*movers, resident], last)
                 if result is not None:
                     break

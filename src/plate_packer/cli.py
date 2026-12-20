@@ -164,7 +164,7 @@ def pack_command(
         None,
         "--budget",
         help="coarse-search budget in seconds (0 = plain greedy; default: config). "
-        "Total runtime also includes up to (beam+1) unbudgeted fine packs after.",
+        "Up to (beam+1) fine packs and all ejection retries run outside this budget.",
     ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
     coarse_res: float = typer.Option(
@@ -315,6 +315,8 @@ def pack_command(
                 raise typer.BadParameter(f"{path}: Z bands do not match cached full shadow")
             band_fields.append(field)
     budget_s = cfg.improve_budget_s if budget is None else budget
+    if cfg.ejection_trials and (not cfg.consolidate or budget_s <= 0):
+        typer.echo("ejection_trials inactive. Enable consolidation and use a positive budget.")
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
     consolidation_line = None

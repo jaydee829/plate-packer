@@ -30,7 +30,7 @@ class PackConfig:
     edge_contact_weight: float = 1.0
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
-    ejection_trials: int = 0
+    ejection_trials: int = 0  # Each retry adds fine packing work outside the search budget.
     z_bands: int = 1
     restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
     straggler_moves: bool = True  # straggler-promote perturbation operator (ADR-018)
@@ -130,7 +130,9 @@ def _validate(cfg: PackConfig) -> None:
     if not (0.0 <= cfg.nest_alpha <= 1.0):
         raise ValueError("packing.nest_alpha must be in [0, 1]")
     if type(cfg.ejection_trials) is not int or cfg.ejection_trials < 0:
-        raise ValueError("packing.ejection_trials must be a nonnegative integer")
+        raise ValueError(
+            f"packing.ejection_trials must be a nonnegative integer, got {cfg.ejection_trials!r}"
+        )
     if cfg.restarts < 0:
         raise ValueError("packing.restarts must be >= 0")
     if cfg.ordering not in ("difficulty", "area"):
