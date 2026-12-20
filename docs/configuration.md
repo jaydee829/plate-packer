@@ -8,10 +8,9 @@ load — a bad value fails fast with the messages noted per knob.
 **Single-source rule:** this file documents every `PackConfig` field.
 `tests/test_docs.py` fails CI if a knob is added without documenting it here.
 
-**Library-vs-config layering:** the search knobs `nest_alpha`,
-`consolidate` and `straggler_moves` default OFF/0 in the
-library API (`pack()`, `improve()`) and ON here — library callers opt in
-explicitly; the CLI opts in via this config.
+The CLI enables `nest_alpha`, `consolidate` and `straggler_moves` by default.
+Library callers opt in explicitly. Both the CLI and the library default
+`restarts` and `ejection_trials` to zero.
 
 Restarts and ejections are opt-in. Set `ejection_trials` to a nonnegative
 TOML integer. Floats and booleans are rejected to prevent accidental retries.
