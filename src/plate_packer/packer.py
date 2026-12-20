@@ -6,6 +6,9 @@ import cv2
 import numpy as np
 from scipy.signal import fftconvolve
 
+from plate_packer.bands import BandPlate, Variants
+from plate_packer.loading import conservative_downsample
+
 # Correlation of two 0/1 masks is >= 1 wherever they truly overlap; FFT noise
 # is orders of magnitude below 0.5.
 _OVERLAP_THRESHOLD = 0.5
@@ -35,6 +38,7 @@ def pack(
     edge_weight=1.0,
     nest_alpha=0.0,
     boundary=None,
+    bands: Variants | None = None,
 ):
     """Greedy-pack piece masks onto plates; spill to a new plate when full.
 
@@ -57,7 +61,10 @@ def pack(
     accepted cut) may nest bodies over each other's rafts; body == full pieces
     keep strict full-shadow collision. Plate-boundary/dead-margin and the
     empty-plate fit check always use the full. When None the single-mask path
-    below runs unchanged.
+    below runs unchanged. bands supplies full-shadow Z bits per rotated
+    pixel in that same frame, with a common bit assignment for all pieces.
+    When bands are supplied without boundary, the rotated pieces are the full
+    outlines, so every pair uses strict band checks without raft fusion.
     Raises ValueError if a piece cannot fit an empty plate at any rotation, or
     if nest_alpha is outside [0, 1].
     """
@@ -74,6 +81,8 @@ def pack(
         else None
     )
 
+    if bands is not None and boundary is None:
+        boundary = prerotated
     if boundary is not None:
         return _pack_bounded(
             pieces,
@@ -86,6 +95,7 @@ def pack(
             validate,
             edge_weight,
             nest_alpha,
+            bands,
         )
 
     if validate:
@@ -185,6 +195,8 @@ def _best_spot_bounded(
     choose,
     edge_weight=1.0,
     nest_alpha=0.0,
+    band_plate: BandPlate | None = None,
+    band_variants: dict[float, np.ndarray] | None = None,
 ):
     """Best (anchor, angle, contact) under raft-fusion legality (ADR-015).
 
@@ -203,13 +215,18 @@ def _best_spot_bounded(
     # over rafts, so bodies + non-fused fulls attract it; a non-fused full
     # stops at every placed full, so all fulls attract it.
     attraction = (body_occ | full_nf_occ | border) if is_fused else (full_all_occ | border)
-    use_nest = is_fused and nest_alpha > 0.0 and fused_full_occ.any()
+    shared = full_all_occ if band_plate is not None else fused_full_occ
+    use_nest = (is_fused or band_plate is not None) and nest_alpha > 0.0 and shared.any()
     best = None
     for angle, body in variants.items():
         full = fullvars[angle]
         if body.shape[0] > body_occ.shape[0] or body.shape[1] > body_occ.shape[1]:
             continue
-        if is_fused:
+        if band_plate is not None and band_variants is not None:
+            legal = band_plate.legal(band_variants[angle], body, is_fused)
+            if border.any():
+                legal &= legal_placement_map(border, full)
+        elif is_fused:
             # body ⊆ full (rotate_pair shared-canvas contract): the full-vs-
             # full_nf term is what excludes this candidate's BODY from placed
             # non-fused fulls -- independently rotated masks would open a hole.
@@ -229,7 +246,7 @@ def _best_spot_bounded(
             contact = contact_map(attraction, rings[angle], edge_weight)
             score_map = (1.0 - nest_alpha) * (contact / rings[angle].sum())
             if use_nest:
-                score_map = score_map + nest_alpha * (nest_map(fused_full_occ, full) / full.sum())
+                score_map = score_map + nest_alpha * (nest_map(shared, full) / full.sum())
         anchor = choose(legal, score_map)
         if anchor is None:
             continue
@@ -243,7 +260,17 @@ def _best_spot_bounded(
 
 
 def _pack_bounded(
-    pieces, border, prerotated, boundary, rings, choose, order, validate, edge_weight, nest_alpha
+    pieces,
+    border,
+    prerotated,
+    boundary,
+    rings,
+    choose,
+    order,
+    validate,
+    edge_weight,
+    nest_alpha,
+    bands: Variants | None = None,
 ):
     """Raft-fusion greedy pack (ADR-015). A piece is FUSED iff body != full at
     any angle (i.e. it carries a gate-accepted cut, ADR-014). Fused pieces may
@@ -264,6 +291,7 @@ def _pack_bounded(
     if order is None:
         order = sorted(range(len(pieces)), key=lambda i: int(pieces[i].sum()), reverse=True)
     body_plates: list[np.ndarray] = []  # fused bodies
+    band_plates: list[BandPlate] = []
     full_nf_plates: list[np.ndarray] = []  # non-fused fulls
     full_all_plates: list[np.ndarray] = []  # every full
     fused_full_plates: list[np.ndarray] = []  # fused fulls (nest attraction, ADR-015)
@@ -285,6 +313,8 @@ def _pack_bounded(
                 choose,
                 edge_weight,
                 nest_alpha,
+                band_plates[idx] if bands is not None else None,
+                bands[i] if bands is not None else None,
             )
             if target:
                 plate_idx = idx
@@ -295,6 +325,8 @@ def _pack_bounded(
             full_all_plates.append(np.zeros(plate_shape, np.uint8))
             fused_full_plates.append(np.zeros(plate_shape, np.uint8))
             plate_idx = len(body_plates) - 1
+            if bands is not None:
+                band_plates.append(BandPlate(plate_shape, next(iter(bands[i].values())).dtype))
             target = _best_spot_bounded(
                 body_plates[plate_idx],
                 full_nf_plates[plate_idx],
@@ -308,12 +340,16 @@ def _pack_bounded(
                 choose,
                 edge_weight,
                 nest_alpha,
+                band_plates[plate_idx] if bands is not None else None,
+                bands[i] if bands is not None else None,
             )
-        if target is None:
+        if target is None or plate_idx is None:
             raise ValueError(f"piece {i} does not fit an empty plate at any rotation")
         (row, col), angle, score = target
         body = prerotated[i][angle]
         full = boundary[i][angle]
+        if bands is not None:
+            band_plates[plate_idx].add(bands[i][angle], body, fused[i], row, col)
         if fused[i]:
             body_plates[plate_idx][row : row + body.shape[0], col : col + body.shape[1]] |= body
             fused_full_plates[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= (
@@ -336,6 +372,7 @@ def consolidate(
     nest_alpha=0.0,
     *,
     ejection_trials: int = 0,
+    bands: Variants | None = None,
 ):
     """Last-plate consolidation post-pass (ADR-017). Repeatedly try to move
     every piece of the last plate onto earlier plates using the same legality
@@ -380,9 +417,17 @@ def consolidate(
         full_nf_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
         full_all_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
         fused_full_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
+        band_plates = []
+        if bands is not None:
+            dtype = next(iter(bands[0].values())).dtype
+            band_plates = [BandPlate(plate_shape, dtype) for _ in range(last)]
         for p in keep:
             body = prerotated[p.piece][p.angle]
             full = fullvars[p.piece][p.angle]
+            if bands is not None:
+                band_plates[p.plate].add(
+                    bands[p.piece][p.angle], body, fused[p.piece], p.row, p.col
+                )
             if fused[p.piece]:
                 body_g[p.plate][p.row : p.row + body.shape[0], p.col : p.col + body.shape[1]] |= (
                     body
@@ -419,15 +464,19 @@ def consolidate(
                     choose,
                     edge_weight,
                     nest_alpha,
+                    band_plates[idx] if bands is not None else None,
+                    bands[p.piece] if bands is not None else None,
                 )
                 if target is not None:
                     plate_idx = idx
                     break
-            if target is None:
+            if target is None or plate_idx is None:
                 return None
             (row, col), angle, score = target
             body = prerotated[p.piece][angle]
             full = fullvars[p.piece][angle]
+            if bands is not None:
+                band_plates[plate_idx].add(bands[p.piece][angle], body, fused[p.piece], row, col)
             if fused[p.piece]:
                 body_g[plate_idx][row : row + body.shape[0], col : col + body.shape[1]] |= body
                 fused_full_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= (
@@ -589,6 +638,38 @@ def _paste(dst: np.ndarray, src: np.ndarray, r: int, c: int) -> None:
     dst[r0:r1, c0:c1] |= src[r0 - r : r1 - r, c0 - c : c1 - c]
 
 
+def _rotate_in_frame(
+    layer: np.ndarray, angle: float, full_rot: np.ndarray, aff_full: np.ndarray
+) -> np.ndarray:
+    # Applying the crop before the warp changes OpenCV rounding at some angles.
+    own, affine = rotate_mask(layer, angle)
+    dr = round(aff_full[1, 2] - affine[1, 2])
+    dc = round(aff_full[0, 2] - affine[0, 2])
+    aligned = np.zeros_like(full_rot)
+    _paste(aligned, own, dr, dc)
+    return aligned
+
+
+def rotate_bands(
+    field: np.ndarray, angle: float, affine: np.ndarray, full: np.ndarray, factor: int
+) -> tuple[np.ndarray, np.ndarray]:
+    """Transform each plane in the full mask frame and pool bits independently."""
+    fine = np.zeros_like(full, dtype=field.dtype)
+    coarse = np.zeros_like(conservative_downsample(full, factor), dtype=field.dtype)
+    for k in range(int(field.max()).bit_length()):
+        bit = 1 << k
+        plane = (field & bit) != 0
+        if not plane.any():
+            continue
+        mask = _rotate_in_frame(plane.astype(np.uint8), angle, full, affine)
+
+        fine[mask != 0] |= bit
+        coarse[conservative_downsample(mask, factor) != 0] |= bit
+    if not np.array_equal(fine != 0, full):
+        raise ValueError("rotated Z bands disagree with the full shadow")
+    return fine, coarse
+
+
 def rotate_pair(full: np.ndarray, body: np.ndarray, angle_deg: float):
     """Rotate `full` and `body` (body ⊆ full, same input canvas) onto ONE shared
     canvas cropped to the full mask's content bbox.
@@ -600,11 +681,7 @@ def rotate_pair(full: np.ndarray, body: np.ndarray, angle_deg: float):
     arithmetic. The body's crop origin sits (aff_full - aff_body) below/right of
     full's, so the body is pasted at that offset."""
     full_rot, aff_full = rotate_mask(full, angle_deg)
-    body_own, aff_body = rotate_mask(body, angle_deg)
-    dr = round(aff_full[1, 2] - aff_body[1, 2])
-    dc = round(aff_full[0, 2] - aff_body[0, 2])
-    body_rot = np.zeros_like(full_rot)
-    _paste(body_rot, body_own, dr, dc)
+    body_rot = _rotate_in_frame(body, angle_deg, full_rot, aff_full)
     return full_rot, body_rot, aff_full
 
 

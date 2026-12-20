@@ -6,6 +6,7 @@ exactly where the packer reserved pixels. The world rotation comes out of the
 composed matrix -- nominal angle sign conventions are never trusted.
 """
 
+from itertools import pairwise
 from pathlib import Path
 
 import cv2
@@ -153,6 +154,95 @@ def _rasterize_plate_shadow(mesh, working_res_mm, plate_mm, tol_px):
     for tri in clipped:
         cv2.fillConvexPoly(canvas, tri, 1)
     return canvas, int(oob.sum())
+
+
+def verify_export_bands(
+    triangles: np.ndarray,
+    parts: list[tuple[str, int, float]],
+    cuts: np.ndarray,
+    res: float,
+    plate_mm: tuple[float, float],
+    spacing_mm: float,
+) -> None:
+    """Check each piece in the merged STL independently of the search rasters.
+
+    Args:
+        triangles: Reloaded plate triangles in export order.
+        parts: Name, triangle count and accepted raft cut in mm per exported
+            piece. A zero cut requires strict full geometry checks.
+        cuts: Shared interior band boundaries in world Z.
+        res: Verification pixel size in mm.
+        plate_mm: Plate width and depth in mm.
+        spacing_mm: Total requested clearance.
+
+    Raises:
+        ValueError: If part boundaries are invalid or a band collision is found.
+    """
+    if sum(n for _, n, _ in parts) != len(triangles):
+        raise ValueError("export triangle count does not match input pieces")
+    shape = (round(plate_mm[1] / res), round(plate_mm[0] / res))
+    all_full = np.zeros(shape, np.uint16)
+    strict = np.zeros_like(all_full)
+    bodies = np.zeros_like(all_full)
+    # Two rounded half-spacing ellipses can overlap beyond the requested
+    # clearance. Test the full Euclidean distance once in the export grid.
+    radius = int(np.ceil(spacing_mm / res))
+    axis = np.arange(-radius, radius + 1) * res
+    kernel = (np.hypot(axis[:, None], axis[None, :]) < spacing_mm).astype(np.uint8)
+    kernel[radius, radius] = 1
+    edges = np.r_[-np.inf, cuts, np.inf]
+    offset = 0
+    for name, count, cut in parts:
+        # export_plates writes each mesh contiguously, even for overlapping XY shadows.
+        part = triangles[offset : offset + count]
+        offset += count
+        finite = np.isfinite(part).all(axis=(1, 2))
+        if not finite.all():
+            part = part[finite]
+        if not len(part):
+            raise ValueError(f"No finite exported triangles for {name}")
+        z = part[:, :, 2].astype(float)
+        lo, hi = z.min(axis=1), z.max(axis=1)
+        full = np.zeros_like(all_full)
+        first = np.full(shape, len(cuts) + 1, np.uint8)
+        last = np.zeros(shape, np.uint8)
+        for k, (lower, upper) in enumerate(pairwise(edges)):
+            touched = (lo <= upper + spacing_mm / 2) & (hi >= lower - spacing_mm / 2)
+            if not touched.any():
+                continue
+            # verify_plate has already checked the entire STL against the plate edges.
+            shadow, _ = _rasterize_plate_shadow(part[touched], res, plate_mm, 0)
+            occupied = shadow != 0
+            first[occupied] = np.minimum(first[occupied], k)
+            last[occupied] = k
+        # Opposite surface hits enclose the intervening slabs, even when
+        # those slabs contain no surface triangles of their own.
+        body = np.zeros_like(full)
+        projected = None
+        if cut:
+            # Match extract_footprints: keep every face reaching above the raft cut.
+            above = hi > lo.min() + cut
+            projected, _ = _rasterize_plate_shadow(part[above], res, plate_mm, 0)
+        for k in range(len(cuts) + 1):
+            plane = ((first <= k) & (k <= last)).astype(np.uint8)
+            if not plane.any():
+                continue
+            bit = 1 << k
+            full[plane != 0] |= bit
+            near = cv2.dilate(plane, kernel) != 0
+            collision = ((strict if cut else all_full)[near] & bit).any()
+            if projected is not None:
+                solid = plane & projected
+                body[solid != 0] |= bit
+                near_body = cv2.dilate(solid, kernel) != 0
+                collision |= (bodies[near_body] & bit).any()
+            if collision:
+                raise ValueError(f"Z band collision on {name} in band {k + 1}")
+        if cut:
+            bodies |= body
+        else:
+            strict |= full
+        all_full |= full
 
 
 def verify_plate(plate_mesh, occupancy, working_res_mm, plate_mm, spacing_mm) -> int:

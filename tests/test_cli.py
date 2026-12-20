@@ -386,6 +386,40 @@ def test_pack_self_check_passes(tmp_path, support_aware):
     assert (tmp_path / "out" / "plate_01.stl").exists()
 
 
+def test_banded_cached_raft_fusion_and_verification(tmp_path: Path) -> None:
+    from plate_packer.footprint_io import load_doc
+
+    models = tmp_path / "models"
+    _write_pieces(models, 2)
+    cfg = _cfg(tmp_path, True)
+    with cfg.open("a") as file:
+        file.write("z_bands=4\n[printer]\nplate_mm=[39,23]\n")
+    fp = tmp_path / "fp"
+    args = [
+        "pack",
+        str(models),
+        "--config",
+        str(cfg),
+        "--footprints-dir",
+        str(fp),
+        "--out",
+        str(tmp_path / "out"),
+        "--budget",
+        "0",
+    ]
+    runner = CliRunner()
+    first = runner.invoke(app, [*args, "--no-verify"])
+    assert first.exit_code == 0, first.output
+    assert "skipping exported Z band checks" in first.stderr
+    doc = load_doc(fp, file_sha256(models / "piece_0.stl"))
+    assert doc.cut_z_mm and doc.cut_z_mm > 0
+    # Two 20 mm rafts cannot fit side by side without fusion.
+    result = runner.invoke(app, args)
+    assert result.exit_code == 0, result.output
+    assert "2 pieces -> 1 plate(s)" in result.output
+    assert "exported Z bands: ok" in result.output
+
+
 def test_pack_support_aware_stale_detector_version_falls_back_to_full_shadow(tmp_path, monkeypatch):
     """Regression: when a doc is stale (detector_version mismatch) but still has
     an old body_mask, and re-extraction fails, the piece must fall back to the

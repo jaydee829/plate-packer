@@ -25,6 +25,8 @@ This file documents key architectural decisions, their context, and trade-offs.
 
 ### ADR-001: Raster masks instead of vector geometry / No-Fit Polygon (2026-08-01)
 
+Extended by ADR-020 on 2026-12-20 for optional height-aware raster masks.
+
 **Context:**
 - Core problem is 2D irregular polygon nesting (NP-hard). Prior art (Deepnest) uses NFP + metaheuristics.
 - Input meshes are often non-manifold garbage from Patreon/Kickstarter files.
@@ -442,6 +444,39 @@ and added 163 minutes. Only synthetic tests demonstrate successful
 reinsertion. Keep the option for future tests. If further representative
 jobs with nesting also show no reduction in plates, review whether to
 retire the feature before investing in deeper chains.
+
+### ADR-020: Configurable Z bands for 2.5D nesting (2026-12-20)
+
+Extends ADR-001 and implements ADR-007. The single-shadow path remains
+the default. Compute shared cuts only after validating the complete job.
+
+**Review amendment, 2026-12-20.** Require banded inputs to sit within
+0.05 mm (one canonical pixel) of the bed and each other. Preserve their
+coordinates. Reconstruct each exported piece's occupied intervals in plate
+coordinates from its contiguous triangle range, independent of cached
+geometry and search rotations. Apply the same cuts, spacing and gated
+raft exception. Raster verification can differ near pixel boundaries and
+does not constitute exact mesh intersection testing.
+
+The Tome run exhausted all single-resident retries without emptying plate
+four. ADR-007 anticipated that two pieces can share projected area where
+their geometry occupies different heights.
+
+- Split the job's combined world Z extent into 1–16 equal bands. One keeps
+  the previous path. Higher counts use one bit per band in a byte or uint16.
+  Keep these job-dependent fields out of the shared footprint cache.
+- Include each triangle in every touched slab with half the spacing on
+  either side. Fill vertical gaps so upper and lower surfaces enclose solid
+  interiors. This also closes real cavities and sacrifices some nesting.
+- Rotate on the full shadow canvas, then pool each bit independently at
+  coarse resolution. Sum matching band correlations before a single inverse
+  FFT. Valid anchors never wrap, so plate-size FFT padding suffices.
+- The full outline still clears the border. Test fused bodies against
+  fused bodies and full geometry against strict pieces within each band.
+  Check the chosen anchor by bit intersection when updating the grids.
+- Full projected area overlap contributes to nesting scores. Additive fill
+  remains a search metric and can exceed one. Export preserves Z. The
+  existing merged-shadow check alone cannot prove 3D clearance.
 
 ## Usage Tips
 

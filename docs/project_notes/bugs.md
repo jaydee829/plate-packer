@@ -12,6 +12,22 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-20 - Banded export could hide collisions in the merged XY shadow
+- Two exported boxes occupying the same coordinates passed the XY subset
+  check. Rebuild each part's bands directly from the exported vertices,
+  including solid interiors, and check against earlier parts per plate.
+- Reject offset inputs before packing and test a deliberately corrupted
+  transform alongside valid overhangs and gated raft overlap.
+- Two rounded half-spacing kernels falsely flagged 16-band plates 1 and 3.
+  Finer raster checks at 0.025 mm/pixel measured 1.11 and 1.17 mm gaps.
+  Apply the Euclidean spacing threshold once on the export grid. Tests
+  distinguish gaps above and below the requested 1 mm.
+
+### 2026-12-20 - Z band edges disagreed with the rotated full shadow
+- OpenCV sampled different edge pixels when given a crop-adjusted transform.
+- Rotate on the original expanded canvas and align crops afterward, as for the
+  body mask. Regression coverage checks 30 seeded arbitrary-angle rotations.
+
 <!-- Add new entries below in reverse-chronological order (newest first). -->
 
 ### 2026-12-19 - [#15](https://github.com/jaydee829/plate-packer/issues/15) - Repacking included previous plate exports
