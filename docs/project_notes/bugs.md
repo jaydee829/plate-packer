@@ -18,6 +18,10 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
   including solid interiors, and check against earlier parts per plate.
 - Reject offset inputs before packing and test a deliberately corrupted
   transform alongside valid overhangs and gated raft overlap.
+- Two rounded half-spacing kernels falsely flagged 16-band plates 1 and 3.
+  Finer raster checks at 0.025 mm/pixel measured 1.11 and 1.17 mm gaps.
+  Apply the Euclidean spacing threshold once on the export grid. Tests
+  distinguish gaps above and below the requested 1 mm.
 
 ### 2026-12-20 - Z band edges disagreed with the rotated full shadow
 - OpenCV sampled different edge pixels when given a crop-adjusted transform.

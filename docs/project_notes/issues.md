@@ -14,6 +14,11 @@ This file tracks work history and ticket references.
 
 ### 2026-12-20 - [PR #18](https://github.com/jaydee829/plate-packer/pull/18) Tome Z-band benchmark
 
+Review follow-up on 2026-12-20 added independent per-piece band checks.
+Replayed the saved transforms for all 12 plates. Each regenerated binary
+STL stream matched its recorded SHA-256 and passed the new export check.
+This replay did not rerun the search. Timings below predate that check.
+
 At 93342d6, all three layouts matched the same 30 input paths in order.
 Used seed 0, 1 mm spacing, support-aware packing, 0.1/0.4 mm fine/coarse
 resolution, beam 5, patience 30, 2700 s coarse limit, straggler moves on,
