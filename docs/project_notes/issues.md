@@ -12,11 +12,36 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-20 - [PR #18](https://github.com/jaydee829/plate-packer/pull/18) Tome Z-band benchmark
+
+At 93342d6, all three layouts matched the same 30 input paths in order.
+Used seed 0, 1 mm spacing, support-aware packing, 0.1/0.4 mm fine/coarse
+resolution, beam 5, patience 30, 2700 s coarse limit, straggler moves on,
+restarts and ejections off. Consolidation removed no plates. All runs stopped
+on patience. The one-band comparison is the earlier straggler-only run.
+
+| Bands | Plates | Coarse evaluations | Fine repacks | Fitness | Last plate pieces | Last plate projected area | Elapsed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 (prior) | 4 | 82 | — | 0.3134 | 4 | 16.4% | 1h 22m 32s |
+| 4 | 4 | 90 | 6 | 0.3220 | 2 | 13.6% | 1h 35m 59s |
+| 8 | 4 | 55 | 6 | 0.3162 | 5 | 14.9% | 1h 50m 07s |
+| 16 | 4 | 33 | 3 | 0.3113 | 5 | 16.7% | 1h 58m 56s |
+
+The four-band layout left the Armaros right wing and tail on the last plate.
+Projected area sums can include overlap. Different search trajectories and
+evaluation counts limit conclusions about band count from this single seed.
+
+Disk limits interrupted export. Times for 4–16 bands include one successful
+packing and reporting pass plus streamed STL record generation and verification,
+excluding retries. All 12 plates passed the XY shadow check. Four-band streamed
+hashes matched the four binary files generated separately. The older baseline
+includes normal disk export. The check does not certify 3D clearance.
+
 ### 2026-12-20 - Height-aware nesting (ADR-020)
 - Four bands packed a short block under a canopy on one plate versus two
   with one band, using both greedy and search paths. Eight bands passed
   a two-wing Tome export smoke test at 0.2 mm per pixel.
-- The 30-piece comparison is still pending. Keep ejections and restarts off.
+- See the 30-piece comparison above. Keep ejections and restarts off.
 - Branch https://github.com/jaydee829/plate-packer/tree/feat/z-band-nesting
 
 ### 2026-12-20 - [PR #17](https://github.com/jaydee829/plate-packer/pull/17) Tome ejection benchmark
