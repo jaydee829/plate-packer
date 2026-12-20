@@ -804,7 +804,7 @@ def test_improve_nest_alpha_pure_nesting_affects_placement():
     assert res_contact.fitness_final >= res_contact.fitness_initial
 
 
-def test_ejection_closes_a_real_greedy_spill() -> None:
+def test_ejection_closes_a_synthetic_greedy_spill() -> None:
     from plate_packer.packer import bottom_left
 
     pieces = [solid(5, 6), solid(6, 3), solid(2, 8), solid(3, 3)]
