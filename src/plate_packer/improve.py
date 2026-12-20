@@ -68,6 +68,14 @@ def _prerotate_multi_res(pieces, piece_angles, factor):
     return fine, coarse
 
 
+class BandRotationError(ValueError):
+    """Identify a failed rotation without requiring paths inside the search."""
+
+    def __init__(self, index: int, angle: float, cause: ValueError) -> None:
+        self.index = index
+        super().__init__(f"piece {index}, angle {angle:g} degrees: {cause}")
+
+
 def _prerotate_paired(pieces, fulls, piece_angles, factor, band_fields=None):
     """Fine + coarse {angle: mask} for body and full, on a shared canvas per
     angle (rotate_pair). Coarse = block-max downsample of each (supersets =>
@@ -82,7 +90,10 @@ def _prerotate_paired(pieces, fulls, piece_angles, factor, band_fields=None):
         for a in angles:
             fr, br, affine = rotate_pair(full, body, a)
             if band_fields is not None:
-                zvar[a], pooled[a] = rotate_bands(band_fields[i], a, affine, fr, factor)
+                try:
+                    zvar[a], pooled[a] = rotate_bands(band_fields[i], a, affine, fr, factor)
+                except ValueError as exc:
+                    raise BandRotationError(i, a, exc) from exc
             fvar[a], bvar[a] = fr, br
         if band_fields is not None:
             fine_z.append(zvar)
@@ -335,6 +346,9 @@ def improve(
     to two-mask collision (body-body for inter-piece, full-plate for the
     border/margins), same as `pack(..., boundary=)`. When None (default),
     behavior is single-mask and unchanged.
+
+    With band_fields and no boundary_pieces, each piece supplies its full
+    outline and all pieces use strict per-band checks without raft fusion.
 
     nest_alpha is forwarded to every internal pack() call (coarse and fine):
     the raft-fusion nesting blend, see pack().

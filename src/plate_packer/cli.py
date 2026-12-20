@@ -16,6 +16,7 @@ from plate_packer.export import (
     load_piece_mesh,
     placement_transform,
     read_stl_triangles,
+    verify_export_bands,
     verify_plate,
 )
 from plate_packer.footprint import DETECTOR_VERSION, extract_footprints
@@ -26,7 +27,7 @@ from plate_packer.footprint_io import (
     load_doc,
     save_doc,
 )
-from plate_packer.improve import improve
+from plate_packer.improve import BandRotationError, improve
 from plate_packer.loading import prepare_mask
 from plate_packer.packer import (
     CHOOSERS,
@@ -58,7 +59,29 @@ def _z_extent(path: Path) -> tuple[float, float]:
         else load_piece_mesh(path).triangles
     )
     z = tris[np.isfinite(tris).all(axis=(1, 2)), :, 2]
+    if not z.size:
+        raise typer.BadParameter(f"{path.name} has no finite triangles")
     return float(z.min()), float(z.max())
+
+
+def _job_cuts(files: list[Path], count: int) -> np.ndarray:
+    extents = []
+    for f in files:
+        try:
+            extents.append(_z_extent(f))
+        except (ValueError, OSError) as exc:
+            raise typer.BadParameter(f"Cannot measure Z for {f.name}. {exc}") from exc
+    low = min(lo for lo, _ in extents)
+    for f, (lo, _) in zip(files, extents, strict=True):
+        if abs(lo) > CANONICAL_RES_MM or lo - low > CANONICAL_RES_MM:
+            raise typer.BadParameter(
+                f"{f.name} has minimum Z {lo:g} mm. Seat each mesh at Z=0 "
+                f"within {CANONICAL_RES_MM} mm of the bed and each other before banded packing."
+            )
+    return np.linspace(low, max(hi for _, hi in extents), count + 1)[1:-1]
+
+
+_BAND_HINT = "Rebuild with --force and check working_res_mm. Use z_bands=1 to disable nesting."
 
 
 def _discover(paths: list[Path], *, output_dir: Path | None = None) -> list[Path]:
@@ -158,7 +181,7 @@ def pack_command(
         help="read newline-separated input paths from a file "
         "(# comments and blank lines ignored); unioned with PATHS",
     ),
-    no_verify: bool = typer.Option(False, "--no-verify", help="skip merged-shadow self-check"),
+    no_verify: bool = typer.Option(False, "--no-verify", help="skip shadow and Z band checks"),
     force: bool = typer.Option(False, help="regenerate footprint docs even if current"),
     budget: float = typer.Option(
         None,
@@ -193,6 +216,7 @@ def pack_command(
         return
 
     # Stage 1+2: ensure cache docs, prepare masks, validate. Collect ALL errors.
+    raft_cuts: list[float] = []
     plate_shape = (round(cfg.plate_mm[1] / res), round(cfg.plate_mm[0] / res))
     plate_mask = np.zeros(plate_shape, np.uint8)
     m_px = math.ceil(cfg.edge_margin_mm / res) if cfg.edge_margin_mm > 0 else 0
@@ -263,6 +287,8 @@ def pack_command(
                     )
                 )
                 continue
+            if cfg.z_bands > 1 and doc.res_mm_per_px != CANONICAL_RES_MM:
+                raise ValueError(f"Unexpected cached resolution {doc.res_mm_per_px}. {_BAND_HINT}")
             use_body = cfg.support_aware and doc.body_mask is not None and body_ok
             pack_kind = "model_body" if use_body else "full_shadow"
             mask, origin = prepare_mask(doc, cfg.spacing_mm, res, kind=pack_kind)
@@ -286,6 +312,10 @@ def pack_command(
                 continue
             undilated, _ = prepare_mask(doc, 0.0, res, kind=pack_kind)
             piece_files.append(f)
+            if cfg.z_bands > 1:
+                raft_cuts.append(
+                    (doc.cut_z_mm or 0.0) if not np.array_equal(mask, full_mask) else 0.0
+                )
             masks.append(mask)
             full_masks.append(full_mask)
             origins.append(origin)
@@ -301,19 +331,22 @@ def pack_command(
     # Stage 3: pack (placements come back sorted by piece index). budget > 0
     # wraps greedy in the improvement search; per-piece validation already ran.
     choose = CHOOSERS[cfg.placement]
-    band_fields = None
     cuts = None
+    band_fields = None
+    export_parts: list[tuple[str, int, float]] = []
     if cfg.z_bands > 1:
-        extents = [_z_extent(path) for path in piece_files]
-        cuts = np.linspace(
-            min(lo for lo, _ in extents), max(hi for _, hi in extents), cfg.z_bands + 1
-        )[1:-1]
+        cuts = _job_cuts(piece_files, cfg.z_bands)
         band_fields = []
-        for path, full in zip(piece_files, full_masks, strict=True):
-            field = raster_bands(load_piece_mesh(path).triangles, cuts, res, cfg.spacing_mm)
+        for path, full, raft_cut in zip(piece_files, full_masks, raft_cuts, strict=True):
+            triangles = load_piece_mesh(path).triangles
+            field = raster_bands(triangles, cuts, res, cfg.spacing_mm)
             if not np.array_equal(field != 0, full):
-                raise typer.BadParameter(f"{path}: Z bands do not match cached full shadow")
+                raise typer.BadParameter(
+                    f"{path.name}: Z bands disagree with cached full shadow. {_BAND_HINT}"
+                )
             band_fields.append(field)
+            export_parts.append((path.name, len(triangles), raft_cut))
+            del triangles
     budget_s = cfg.improve_budget_s if budget is None else budget
     if cfg.ejection_trials and (not cfg.consolidate or budget_s <= 0):
         typer.echo("ejection_trials inactive. Enable consolidation and use a positive budget.")
@@ -321,35 +354,38 @@ def pack_command(
     improve_line = None
     consolidation_line = None
     if budget_s > 0:
-        res_improve = improve(
-            masks,
-            plate_shape,
-            plate_mask=plate_mask,
-            choose=choose,
-            budget_s=budget_s,
-            min_improvement=cfg.min_improvement,
-            patience=cfg.patience,
-            seed=seed_val,
-            working_res_mm=res,
-            coarse_res_mm=cfg.coarse_res_mm,
-            beam=cfg.beam,
-            angle_cap=cfg.angle_cap,
-            min_edge_frac=cfg.min_edge_frac,
-            safety_grid=cfg.safety_grid,
-            edge_contact_weight=cfg.edge_contact_weight,
-            nest_alpha=cfg.nest_alpha,
-            consolidate=cfg.consolidate,
-            ejection_trials=cfg.ejection_trials,
-            band_fields=band_fields,
-            restarts=cfg.restarts,
-            straggler_moves=cfg.straggler_moves,
-            ordering=cfg.ordering,
-            boundary_pieces=full_masks if cfg.support_aware else None,
-            validate=False,
-            on_improve=lambda evals, plates, fit: typer.echo(
-                f"  improve: eval {evals}: {plates} plate(s), fitness {fit:.4f}"
-            ),
-        )
+        try:
+            res_improve = improve(
+                masks,
+                plate_shape,
+                plate_mask=plate_mask,
+                choose=choose,
+                budget_s=budget_s,
+                min_improvement=cfg.min_improvement,
+                patience=cfg.patience,
+                seed=seed_val,
+                working_res_mm=res,
+                coarse_res_mm=cfg.coarse_res_mm,
+                beam=cfg.beam,
+                angle_cap=cfg.angle_cap,
+                min_edge_frac=cfg.min_edge_frac,
+                safety_grid=cfg.safety_grid,
+                edge_contact_weight=cfg.edge_contact_weight,
+                nest_alpha=cfg.nest_alpha,
+                consolidate=cfg.consolidate,
+                ejection_trials=cfg.ejection_trials,
+                band_fields=band_fields,
+                restarts=cfg.restarts,
+                straggler_moves=cfg.straggler_moves,
+                ordering=cfg.ordering,
+                boundary_pieces=full_masks if cfg.support_aware else None,
+                validate=False,
+                on_improve=lambda evals, plates, fit: typer.echo(
+                    f"  improve: eval {evals}: {plates} plate(s), fitness {fit:.4f}"
+                ),
+            )
+        except BandRotationError as exc:
+            raise typer.BadParameter(f"{piece_files[exc.index].name}, {exc}. {_BAND_HINT}") from exc
         placements = res_improve.placements
         improve_line = (
             f"improvement: {res_improve.evaluations} evaluations, "
@@ -380,7 +416,12 @@ def pack_command(
             for a in cand:
                 fr, br, affine = rotate_pair(full_masks[i], masks[i], a)
                 if band_fields is not None:
-                    zd[a], _ = rotate_bands(band_fields[i], a, affine, fr, 1)
+                    try:
+                        zd[a], _ = rotate_bands(band_fields[i], a, affine, fr, 1)
+                    except ValueError as exc:
+                        raise typer.BadParameter(
+                            f"{piece_files[i].name}, angle {a:g} degrees: {exc}. {_BAND_HINT}"
+                        ) from exc
                 fd[a], b[a] = fr, br
             band_variants.append(zd)
             prerot.append(b)
@@ -398,6 +439,7 @@ def pack_command(
             edge_weight=cfg.edge_contact_weight,
             nest_alpha=cfg.nest_alpha,
         )
+        del band_variants, prerot, bound
     else:
         prerot = [
             {
@@ -485,12 +527,22 @@ def pack_command(
             occs[pl.plate][pl.row : pl.row + rm.shape[0], pl.col : pl.col + rm.shape[1]] |= rm
         # Free everything the verify loop doesn't need; the reloaded plate
         # triangle soups are the peak allocation of the whole run.
-        del masks, full_masks
+        del masks, full_masks, band_fields
         gc.collect()
         failed = 0
-        for path, occ in zip(plate_files, occs, strict=True):
-            n = verify_plate(read_stl_triangles(path), occ, res, cfg.plate_mm, cfg.spacing_mm)
+        for idx, (path, occ) in enumerate(zip(plate_files, occs, strict=True)):
+            triangles = read_stl_triangles(path)
+            n = verify_plate(triangles, occ, res, cfg.plate_mm, cfg.spacing_mm)
             status = "ok" if n == 0 else f"FAILED ({n} px outside prediction)"
+            if cuts is not None and n == 0:
+                parts = [export_parts[p.piece] for p in placements if p.plate == idx]
+                try:
+                    verify_export_bands(triangles, parts, cuts, res, cfg.plate_mm, cfg.spacing_mm)
+                    status += " (exported Z bands: ok)"
+                except ValueError as exc:
+                    status = f"FAILED ({exc})"
+                    n = 1
+            del triangles
             typer.echo(f"  verify {path.name}: {status}")
             failed += n > 0
         if failed:

@@ -25,6 +25,8 @@ This file documents key architectural decisions, their context, and trade-offs.
 
 ### ADR-001: Raster masks instead of vector geometry / No-Fit Polygon (2026-08-01)
 
+Extended by ADR-020 on 2026-12-20 for optional height-aware raster masks.
+
 **Context:**
 - Core problem is 2D irregular polygon nesting (NP-hard). Prior art (Deepnest) uses NFP + metaheuristics.
 - Input meshes are often non-manifold garbage from Patreon/Kickstarter files.
@@ -438,6 +440,17 @@ to zero because retries add unbudgeted fine-resolution work. A higher limit
 tries more residents independently. Deeper chains and Tome timing remain open.
 
 ### ADR-020: Configurable Z bands for 2.5D nesting (2026-12-20)
+
+Extends ADR-001 and implements ADR-007. The single-shadow path remains
+the default. Compute shared cuts only after validating the complete job.
+
+**Review amendment, 2026-12-20.** Require banded inputs to sit within
+0.05 mm (one canonical pixel) of the bed and each other. Preserve their
+coordinates. Reconstruct each exported piece's occupied intervals in plate
+coordinates from its contiguous triangle range, independent of cached
+geometry and search rotations. Apply the same cuts, spacing and gated
+raft exception. Raster verification can differ near pixel boundaries and
+does not constitute exact mesh intersection testing.
 
 The Tome run exhausted all single-resident retries without emptying plate
 four. ADR-007 anticipated that two pieces can share projected area where

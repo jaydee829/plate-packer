@@ -34,7 +34,7 @@ A tool that packs pre-supported resin (MSLA) models onto build plates using true
 
 These were deliberately chosen in `PLATEPACKER_SEED.md`; don't propose alternatives unless the user reopens them:
 
-1. **Footprint = vertical shadow** — union of all mesh triangles projected straight down to XY. Conservative but provably collision-free. Height-aware Z-banded masks are v2.
+1. **Footprints and height bands** — by default, use one vertical XY shadow. ADR-020 enables 2–16 shared world-Z bands for overhang nesting. Preserve the existing gated raft exception and check that all inputs sit at Z=0 before banded packing.
 2. **Raster, not vector** — footprints are binary numpy masks (~0.05–0.1 mm/px, configurable). No shapely/NFP/polygon clipping; non-manifold meshes must rasterize fine because topological validity is never required.
 3. **Collision via FFT cross-correlation** — `scipy.signal.fftconvolve` of plate occupancy vs. candidate mask gives overlap at every translation at once; zero pixels = legal placements. One convolution per rotation step.
 4. **"Doesn't fit" is provable, not a timeout** — no zeros across all rotations means the piece spills to a new plate. The objective is minimizing plate count.
@@ -63,7 +63,7 @@ Packer works in pixel space; slicers expect millimeters with origin at plate cen
 
 ## End-to-End Self-Check
 
-Rasterize the merged output mesh's shadow and diff against the predicted occupancy mask. A match validates extraction, packing, transform, and export in one step. Implement this early and keep it as a test.
+Check that the exported shadow fits inside the predicted XY occupancy. For banded jobs, also split the merged STL by piece triangle counts and independently rasterize actual exported geometry in plate coordinates. Check overlaps within each height band using the configured spacing and gated raft rules. These are raster checks, with finite resolution and an intentional raft exception.
 
 ## Tech Stack & Tooling
 

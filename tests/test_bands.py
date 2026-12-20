@@ -115,6 +115,129 @@ def test_canopy_over_short_block(tmp_path: Path, budget: str, bands: int, expect
     assert "verify plate_01.stl: ok" in result.output
     if bands > 1:
         assert "Z bands: 4" in result.output
+        assert "exported Z bands: ok" in result.output
+
+
+def _pack_pair(tmp_path: Path, offset: float = 0.0, budget: str = "0") -> tuple[int, str]:
+    for name, bottom in (("first", 0.0), ("second", offset)):
+        box = trimesh.creation.box([3, 3, 2])
+        box.apply_translation([0, 0, bottom + 1])
+        box.export(tmp_path / f"{name}.stl")
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[printer]\nplate_mm=[12,8]\n[packing]\nz_bands=4\nspacing_mm=0.6\n")
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(tmp_path),
+            "--budget",
+            budget,
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "plates"),
+        ],
+    )
+    return result.exit_code, result.output
+
+
+def test_export_collision_hidden_by_shadow_union(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import plate_packer.cli as cli
+
+    real = cli.export_plates
+
+    def collide(
+        files: list[Path],
+        placements: list[Placement],
+        transforms: list[np.ndarray],
+        output_dir: Path,
+    ) -> list[Path]:
+        return real(files, placements, [transforms[0], transforms[0]], output_dir)
+
+    monkeypatch.setattr(cli, "export_plates", collide)
+    code, output = _pack_pair(tmp_path)
+    assert code == 1, output
+    assert "Z band collision" in output
+    assert "second.stl" in output
+
+
+def test_stale_shadow_names_piece_and_refresh_flag(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import plate_packer.cli as cli
+
+    monkeypatch.setattr(cli, "raster_bands", lambda *_: np.zeros((1, 1), np.uint8))
+    code, output = _pack_pair(tmp_path)
+    assert code != 0
+    assert "first.stl" in output and "--force" in output
+    assert not (tmp_path / "plates").exists()
+
+
+def test_cached_resolution_error_explains_how_to_refresh(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from dataclasses import replace
+
+    import plate_packer.cli as cli
+
+    read = cli.load_doc
+    monkeypatch.setattr(cli, "load_doc", lambda *args: replace(read(*args), res_mm_per_px=0.075))
+    code, output = _pack_pair(tmp_path)
+    assert code != 0
+    assert "first.stl" in output and "--force" in output
+
+
+def test_invalid_job_never_computes_band_cuts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import plate_packer.cli as cli
+
+    monkeypatch.setattr(cli, "_job_cuts", lambda *_: pytest.fail("cuts before validation"))
+    trimesh.creation.box([2, 2, 300]).export(tmp_path / "too_tall.stl")
+    code, output = _pack_pair(tmp_path)
+    assert code == 1 and "exceeds build height" in output
+
+
+def test_offset_fails_before_band_extraction(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import plate_packer.cli as cli
+
+    monkeypatch.setattr(cli, "raster_bands", lambda *_: pytest.fail("raster before bed check"))
+    code, output = _pack_pair(tmp_path, 0.5)
+    assert code != 0 and "second.stl" in output and "Z=0" in output
+    assert not (tmp_path / "plates").exists()
+
+
+@pytest.mark.parametrize("budget", ["0", "0.01"])
+def test_rotation_failure_identifies_input_before_search(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, budget: str
+) -> None:
+    import plate_packer.cli as cli
+    import plate_packer.improve as search
+
+    def fail(*args: object, **kwargs: object) -> None:
+        raise ValueError("rotated Z bands disagree with the full shadow")
+
+    monkeypatch.setattr(cli, "rotate_bands", fail)
+    monkeypatch.setattr(search, "rotate_bands", fail)
+    code, output = _pack_pair(tmp_path, budget=budget)
+    assert code != 0
+    assert "first.stl" in output and "angle" in output and "--force" in output
+
+
+def test_fused_masks_do_not_multiply_band_bits() -> None:
+    from plate_packer.bands import BandPlate
+
+    field = np.array([[2, 0]], np.uint8)
+    plate = BandPlate(field.shape, field.dtype)
+    plate.add(field, np.array([[255, 0]], np.uint8), True, 0, 0)
+    np.testing.assert_array_equal(plate.bodies, field)
+    assert plate.legal(field * 2, np.array([[255, 0]], np.uint8), True).item()
 
 
 def test_bands_cannot_open_a_hole_in_the_plate_margin() -> None:
@@ -131,6 +254,60 @@ def test_band_boundary_is_closed_in_world_coordinates() -> None:
     triangle = np.array([[[0.0, 0.0, 12.0], [0.0, 1.0, 12.0], [1.0, 0.0, 12.0]]])
     field = raster_bands(triangle, np.array([10.0, 12.0, 14.0]), 0.1, 0.0)
     assert field[1, 1] == 0b0110
+
+
+def test_export_spacing_uses_euclidean_pixel_distance() -> None:
+    """Two half-gap ellipse kernels can extend past the requested distance."""
+    from plate_packer.export import verify_export_bands
+
+    tri = np.array([[[0.0, 0.0, 0.0], [0.01, 0.0, 0.0], [0.0, 0.01, 0.0]]])
+    parts = [("first", 1, 0.0), ("second", 1, 0.0)]
+
+    def check(dx: float) -> None:
+        verify_export_bands(
+            np.concatenate([tri, tri + np.array([dx, 0.3, 0.0])]),
+            parts,
+            np.array([0.5]),
+            0.1,
+            (4.0, 4.0),
+            1.0,
+        )
+
+    check(1.0)  # sqrt(1.09) mm
+    with pytest.raises(ValueError, match="collision"):
+        check(0.9)  # sqrt(0.90) mm
+
+
+def test_export_only_allows_fusion_for_two_eligible_rafts() -> None:
+    from plate_packer.export import verify_export_bands
+
+    def part(x: float) -> np.ndarray:
+        raft = trimesh.creation.box([6, 4, 1])
+        raft.apply_translation([0, 0, 0.5])
+        body = trimesh.creation.box([1, 1, 4])
+        body.apply_translation([x, 0, 3])
+        return (raft + body).triangles
+
+    left, right = part(-2.0), part(2.0)
+    pieces = [("left", len(left), 1.0), ("right", len(right), 1.0)]
+    cuts = np.array([2.5])
+
+    def verify(other: np.ndarray) -> None:
+        verify_export_bands(np.concatenate([left, other]), pieces, cuts, 0.1, (12.0, 8.0), 0.4)
+
+    verify(right)
+    with pytest.raises(ValueError, match="collision"):
+        verify(left)
+    pieces[1] = ("right", len(right), 0.0)
+    with pytest.raises(ValueError, match="collision"):
+        verify(right)
+
+
+def test_band_resolution_rejects_fractional_pooling() -> None:
+    from plate_packer.bands import raster_bands
+
+    with pytest.raises(ValueError, match="integer multiple"):
+        raster_bands(trimesh.creation.box().triangles, np.array([0.0]), 0.075, 0.0)
 
 
 def test_solid_interior_and_z_clearance() -> None:

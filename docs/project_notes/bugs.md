@@ -12,6 +12,13 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-20 - Banded export could hide collisions in the merged XY shadow
+- Two exported boxes occupying the same coordinates passed the XY subset
+  check. Rebuild each part's bands directly from the exported vertices,
+  including solid interiors, and check against earlier parts per plate.
+- Reject offset inputs before packing and test a deliberately corrupted
+  transform alongside valid overhangs and gated raft overlap.
+
 ### 2026-12-20 - Z band edges disagreed with the rotated full shadow
 - OpenCV sampled different edge pixels when given a crop-adjusted transform.
 - Rotate on the original expanded canvas and align crops afterward, as for the

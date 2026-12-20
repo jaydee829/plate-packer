@@ -4,7 +4,7 @@ import numpy as np
 from scipy.fft import irfft2, next_fast_len, rfft2
 
 from plate_packer.footprint import _raster
-from plate_packer.footprint_io import CANONICAL_RES_MM
+from plate_packer.footprint_io import CANONICAL_RES_MM, RES_RATIO_TOL
 from plate_packer.loading import conservative_downsample, dilate, dilation_radius_px
 
 Variants = list[dict[float, np.ndarray]]
@@ -24,6 +24,9 @@ def raster_bands(triangles: np.ndarray, cuts: np.ndarray, res: float, spacing: f
     """
     if len(cuts) > 15 or np.any(np.diff(cuts) < 0):
         raise ValueError("expected up to 15 ordered Z cuts")
+    ratio = res / CANONICAL_RES_MM
+    if ratio < 1 or abs(ratio - round(ratio)) > RES_RATIO_TOL:
+        raise ValueError("working_res_mm must be an integer multiple of the canonical resolution")
     tris = triangles[np.isfinite(triangles).all(axis=(1, 2))].astype(float, copy=False)
     if not len(tris):
         raise ValueError("mesh has no finite triangles")
@@ -35,7 +38,7 @@ def raster_bands(triangles: np.ndarray, cuts: np.ndarray, res: float, spacing: f
     first = np.searchsorted(cuts, z.min(axis=1) - spacing / 2, side="left")
     last = np.searchsorted(cuts, z.max(axis=1) + spacing / 2, side="right")
     radius = dilation_radius_px(spacing, res)
-    factor = round(res / CANONICAL_RES_MM)
+    factor = round(ratio)
     dtype = np.uint8 if len(cuts) < 8 else np.uint16
     field = np.zeros(
         ((h + factor - 1) // factor + 2 * radius, (w + factor - 1) // factor + 2 * radius), dtype
@@ -94,7 +97,8 @@ class BandPlate:
         """Commit a placement with an independent bitwise collision check."""
         region = np.s_[row : row + field.shape[0], col : col + field.shape[1]]
         if fused:
-            solid = field * body
+            # Treat OpenCV's 255 and NumPy's 1 alike without shifting band bits.
+            solid = field * (body != 0)
             if (self.strict[region] & field).any() or (self.bodies[region] & solid).any():
                 raise ValueError("Z band collision with a fused piece")
             self.bodies[region] |= solid
@@ -107,5 +111,5 @@ class BandPlate:
     def legal(self, field: np.ndarray, body: np.ndarray, fused: bool) -> np.ndarray:
         """Test full against strict pieces and body against other fused bodies."""
         if fused:
-            return band_legal(self.strict, field) & band_legal(self.bodies, field * body)
+            return band_legal(self.strict, field) & band_legal(self.bodies, field * (body != 0))
         return band_legal(self.all_full, field)

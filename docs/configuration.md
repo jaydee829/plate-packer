@@ -53,7 +53,8 @@ explicitly; the CLI opts in via this config.
 
 Set `z_bands = 8` under `[packing]` for eight equal intervals across the
 combined Z extent of this job. A job spanning 0–80 mm gets 10 mm bands.
-All models share those heights and retain their input Z coordinates. A short
+All models share those heights and retain their input Z coordinates. Seat
+the bottoms within 0.05 mm of Z=0 and each other before banded packing. A short
 piece can fit beneath an overhang when their occupied bands are disjoint.
 Models are never lifted or stacked.
 
@@ -66,8 +67,11 @@ exception for pairs with accepted raft cuts.
 
 More bands increase processing time. The report lists interior cuts in
 millimeters. Projected areas are summed and may exceed 100% with overhangs.
-The export check still tests the merged XY shadow. It cannot independently
-certify 3D clearance. Inspect the sliced result before printing.
+The export check tests the merged XY shadow and independently rebuilds
+each piece's occupied bands from the written STL in plate coordinates.
+It checks spacing and honors the raft exception. Raster rounding near
+the clearance limit can affect the result. Inspect the sliced result before
+printing. `--no-verify` skips both checks.
 
 ## `[paths]`
 

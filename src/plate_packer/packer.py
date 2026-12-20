@@ -63,6 +63,8 @@ def pack(
     empty-plate fit check always use the full. When None the single-mask path
     below runs unchanged. bands supplies full-shadow Z bits per rotated
     pixel in that same frame, with a common bit assignment for all pieces.
+    When bands are supplied without boundary, the rotated pieces are the full
+    outlines, so every pair uses strict band checks without raft fusion.
     Raises ValueError if a piece cannot fit an empty plate at any rotation, or
     if nest_alpha is outside [0, 1].
     """
