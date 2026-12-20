@@ -239,7 +239,8 @@ def test_inactive_trials_explained(
         cfg.write(f"ejection_trials = 2\nconsolidate = {enabled}\n")
     result = runner.invoke(app, ["pack", str(src), "--budget", budget])
     assert result.exit_code == 0, result.output
-    assert "ejection_trials inactive" in result.output
+    assert "ejection_trials inactive" in result.stderr
+    assert "ejection_trials" not in result.stdout
 
 
 def test_pack_budget_zero_is_plain_greedy(tmp_path, monkeypatch):

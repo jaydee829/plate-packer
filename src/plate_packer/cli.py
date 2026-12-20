@@ -349,7 +349,9 @@ def pack_command(
             del triangles
     budget_s = cfg.improve_budget_s if budget is None else budget
     if cfg.ejection_trials and (not cfg.consolidate or budget_s <= 0):
-        typer.echo("ejection_trials inactive. Enable consolidation and use a positive budget.")
+        typer.echo(
+            "ejection_trials inactive. Enable consolidation and use a positive budget.", err=True
+        )
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
     consolidation_line = None

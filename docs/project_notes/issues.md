@@ -87,7 +87,7 @@ Keep those moves on and make restarts opt-in pending evidence across more seeds.
 
 ### 2026-08-09 - SEARCH-DIVERSITY: Epoch-based restarts + straggler-first perturbation (ADR-018)
 - **Status**: Merged and benchmarked on 2026-12-19. See results above.
-- **Description**: `packing.restarts` (default 3, >= 0) turns the ILS's `patience`
+- **Description**: `packing.restarts` (now opt-in, default 0) turns the ILS's `patience`
   stall into an epoch-restart trigger — the incumbent restarts from a fresh
   ordering (rotating straggler-promoted global best, pure random permutation,
   jittered difficulty), up to `restarts` times, patience becoming per-epoch;

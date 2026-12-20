@@ -84,6 +84,7 @@ This file tracks important project configuration, constants, and environment det
   above 1. Uses existing spacing in XY and Z. No footprint cache migration.
 - `packing.ejection_trials` (2026-12-19, default 0) limits alternative residents
   per failed consolidation round. Each retry displaces one piece (ADR-019).
+  All 301 Tome retries failed on seed 0, adding about 163 minutes with no gain.
 - `packing.restarts` (default 0 as of 2026-12-19, >= 0): epoch restarts on stall; patience is
   per-epoch when > 0; library default 0 (ADR-018).
 - `packing.straggler_moves` (default true): straggler-promote perturbation
