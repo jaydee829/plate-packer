@@ -917,6 +917,21 @@ def test_eject_resident_into_other_plate_to_free_contiguous_space() -> None:
     ]
 
 
+def test_fused_resident_can_move_onto_another_raft() -> None:
+    # Plate one has only a one-column gap. The two-column resident fits
+    # there only if its raft can overlap the fixed neighbor's raft.
+    full = _blocks(6, 2, 9, 4)
+    body = _blocks(6, 2, 9, 4)
+    body[1][0.0][:, 0] = 0
+    body[2][0.0][:, -1] = 0
+    layout = [_pl(0, 0, 0, 0), _pl(1, 0, 0, 6), _pl(2, 1, 0, 0), _pl(3, 2, 0, 0)]
+    border = np.zeros((10, 10), np.uint8)
+    assert consolidate(layout, body, full, border) == (layout, 0)
+    out, drops = consolidate(layout, body, full, border, choose=bottom_left, ejection_trials=1)
+    assert drops == 1
+    assert [(p.plate, p.col) for p in out] == [(0, 0), (1, 7), (1, 0), (0, 6)]
+
+
 def test_ejection_limit_bounds_independent_retries() -> None:
     """Removing the smallest piece frees only three columns. The next frees four."""
     layout = [

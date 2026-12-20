@@ -13,6 +13,9 @@ This file tracks work history and ticket references.
 ## Log
 
 ### 2026-12-20 - [PR #17](https://github.com/jaydee829/plate-packer/pull/17) Tome ejection benchmark
+
+Review follow-up on 2026-12-20 amended ADR-018, clarified retry cost and
+inactive settings, and added coverage for fused residents and search spillover.
 - Tested 8cf3d0d on the same 30 pieces and settings as the straggler-only run
   below, adding `ejection_trials = 30`. Both runs completed 82 evaluations.
 - All four exported plates verified and matched the baseline SHA-256 hashes.
