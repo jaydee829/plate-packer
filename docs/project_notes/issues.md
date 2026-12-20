@@ -12,9 +12,21 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-20 - [PR #17](https://github.com/jaydee829/plate-packer/pull/17) Tome ejection benchmark
+- Tested 8cf3d0d on the same 30 pieces and settings as the straggler-only run
+  below, adding `ejection_trials = 30`. Both runs completed 82 evaluations.
+- All four exported plates verified and matched the baseline SHA-256 hashes.
+  Fitness stayed at 0.3134 with four pieces on plate four (16.4% occupied).
+  Elapsed time rose from 1h 22m 32s to 4h 05m 21s.
+- Observed returns from each consolidation attempt across 12 fine candidates.
+  All 301 single-resident retries failed. 200 placed zero incoming pieces,
+  98 placed one and 3 placed two. Each last plate held 4–6 pieces, so none
+  reached reinsertion. Increasing the trial limit cannot add any residents
+  for these candidates. Keep retries off by default.
+
 ### 2026-12-19 - Bounded ejection trials (ADR-019)
 - Implemented opt-in single-resident retries with rollback. A synthetic case
-  dropped from three plates to two. The 30-piece Tome benchmark remains pending.
+  dropped from three plates to two. See the Tome results above.
 - Branch https://github.com/jaydee829/plate-packer/tree/feat/bounded-ejections
 
 ### 2026-12-19 - [PR #14](https://github.com/jaydee829/plate-packer/pull/14) Tome ablation
