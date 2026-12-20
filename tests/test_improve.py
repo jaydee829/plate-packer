@@ -11,11 +11,13 @@ from plate_packer.improve import (
     ImproveResult,
     _move_random_reinsert,
     _move_random_swap,
+    _move_straggler_promote,
     _move_targeted_reinsert,
     _move_targeted_swap,
     _move_window_shuffle,
     _prerotate_multi_res,
     _reinsert,
+    _restart_order,
     _scale_placements,
     _update_beam,
     falkenauer,
@@ -80,8 +82,78 @@ def _fixture_placements():
     ]
 
 
+def _two_straggler_placements():
+    # plate 0 (fill 0.9): piece 0; plate 1 (fill 0.1): pieces 1, 2
+    return [
+        Placement(0, 0, 0, 0, 0.0, contact=8.0),
+        Placement(1, 1, 0, 0, 0.0, contact=2.0),
+        Placement(2, 1, 0, 5, 0.0, contact=1.0),
+    ]
+
+
 FILLS = [0.9, 0.1]
 ORDER = [0, 1, 2]
+
+
+def test_straggler_promote_single_mover_exact():
+    # movers = [2] (plate 1 is min-fill); a one-element shuffle is itself, so
+    # the result is fully determined: [2] + rest [0, 1] in relative order.
+    rng = np.random.default_rng(0)
+    result = _move_straggler_promote(ORDER, _fixture_placements(), FILLS, rng)
+    assert result == [2, 0, 1]
+
+
+def test_straggler_promote_front_block_is_donor_plate():
+    rng = np.random.default_rng(0)
+    result = _move_straggler_promote(ORDER, _two_straggler_placements(), FILLS, rng)
+    assert set(result[:2]) == {1, 2}
+    assert result[2] == 0
+
+
+def test_straggler_promote_single_plate_falls_back():
+    placements = [Placement(0, 0, 0, 0, 0.0), Placement(1, 0, 0, 5, 0.0)]
+    rng = np.random.default_rng(1)
+    result = _move_straggler_promote([0, 1], placements, [0.5], rng)
+    assert sorted(result) == [0, 1]
+
+
+@pytest.mark.parametrize(
+    "table",
+    [improve_mod._MOVES, improve_mod._MOVES_STRAGGLER],
+    ids=["default", "straggler"],
+)
+def test_move_table_weights_sum_to_one(table):
+    assert sum(w for w, _ in table) == pytest.approx(1.0)
+
+
+def test_default_table_excludes_straggler_promote():
+    # Guards knob-off byte-identity: the legacy table must not gain the move.
+    assert all(m is not _move_straggler_promote for _, m in improve_mod._MOVES)
+    assert any(m is _move_straggler_promote for _, m in improve_mod._MOVES_STRAGGLER)
+
+
+def test_perturb_default_equals_explicit_default_table():
+    a = perturb(ORDER, _fixture_placements(), FILLS, np.random.default_rng(7))
+    b = perturb(ORDER, _fixture_placements(), FILLS, np.random.default_rng(7), improve_mod._MOVES)
+    assert a == b
+
+
+def test_perturb_straggler_table_reaches_promote():
+    # Table entries are direct function references, so monkeypatching the
+    # module attribute cannot intercept -- rebuild the table with a spy in the
+    # promote slot and sweep seeds until its 10% probability slot is hit.
+    calls = []
+
+    def spy(order, placements, fills, rng):
+        calls.append(True)
+        return _move_straggler_promote(order, placements, fills, rng)
+
+    table = [
+        (w, spy if m is _move_straggler_promote else m) for w, m in improve_mod._MOVES_STRAGGLER
+    ]
+    for s in range(200):
+        perturb(ORDER, _fixture_placements(), FILLS, np.random.default_rng(s), table)
+    assert calls
 
 
 @pytest.mark.parametrize(
@@ -91,9 +163,10 @@ ORDER = [0, 1, 2]
         _move_targeted_swap,
         _move_random_swap,
         _move_random_reinsert,
+        _move_straggler_promote,
         _move_window_shuffle,
     ],
-    ids=["t-reinsert", "t-swap", "r-swap", "r-reinsert", "window"],
+    ids=["t-reinsert", "t-swap", "r-swap", "r-reinsert", "s-promote", "window"],
 )
 def test_moves_return_valid_permutations(move):
     rng = np.random.default_rng(42)
@@ -146,6 +219,39 @@ def test_shake_returns_valid_permutation():
     assert sorted(result) == ORDER
 
 
+def test_restart_order_k0_promotes_stragglers():
+    rng = np.random.default_rng(0)
+    result = _restart_order(0, ORDER, _fixture_placements(), FILLS, ORDER, rng)
+    assert result == [2, 0, 1]
+
+
+def test_restart_order_k0_single_plate_falls_through_to_permutation():
+    placements = [Placement(0, 0, 0, 0, 0.0), Placement(1, 0, 0, 5, 0.0)]
+    rng = np.random.default_rng(0)
+    result = _restart_order(0, [0, 1], placements, [0.5], [0, 1], rng)
+    assert sorted(result) == [0, 1]
+
+
+def test_restart_order_k1_is_permutation():
+    rng = np.random.default_rng(0)
+    result = _restart_order(1, ORDER, _fixture_placements(), FILLS, ORDER, rng)
+    assert sorted(result) == ORDER
+
+
+def test_restart_order_k2_jitters_seed_order():
+    # Probe verified: shake changes the order at seed 0
+    rng = np.random.default_rng(0)
+    result = _restart_order(2, ORDER, _fixture_placements(), FILLS, ORDER, rng)
+    assert sorted(result) == ORDER
+    assert result != ORDER
+
+
+def test_restart_order_k3_wraps_to_case_0():
+    a = _restart_order(3, ORDER, _fixture_placements(), FILLS, ORDER, np.random.default_rng(5))
+    b = _restart_order(0, ORDER, _fixture_placements(), FILLS, ORDER, np.random.default_rng(5))
+    assert a == b
+
+
 PIECES = [solid(2, 2), solid(2, 2), solid(2, 2)]
 
 
@@ -182,6 +288,161 @@ def test_improve_stall_stop_counts_evaluations():
     # patience loop evaluations after the initial one.
     res = improve(PIECES, (6, 6), budget_s=60.0, patience=3, min_improvement=10.0)
     assert res.evaluations == 4  # 1 initial + 3 stalled
+
+
+def test_improve_restarts_negative_rejected():
+    with pytest.raises(ValueError, match="restarts"):
+        improve(PIECES, (6, 6), budget_s=0.0, restarts=-1)
+
+
+def test_improve_restarts_zero_reports_zero_used():
+    res = improve(PIECES, (6, 6), budget_s=60.0, patience=3, min_improvement=10.0)
+    assert res.restarts_used == 0
+
+
+def test_improve_restarts_extend_the_stalled_search():
+    # patience=3 with unmeetable min_improvement: an epoch is its opening
+    # evaluation plus 3 stalled ones. Base run: 1 initial + 3 = 4. Each
+    # restart adds 1 restart evaluation + 3 stalled: 4 + 2 * 4 = 12.
+    kwargs = dict(budget_s=60.0, patience=3, min_improvement=10.0)
+    base = improve(PIECES, (6, 6), **kwargs)
+    res = improve(PIECES, (6, 6), restarts=2, **kwargs)
+    assert base.evaluations == 4
+    assert res.evaluations == 12
+    assert res.restarts_used == 2
+
+
+def test_improve_restarts_budget_expiry_skips_restarts(monkeypatch):
+    monkeypatch.setattr("plate_packer.improve.time.monotonic", _FakeClock(0))
+    res = improve(PIECES, (6, 6), budget_s=0.2, patience=10**9, min_improvement=0.0, restarts=5)
+    assert res.evaluations == 1
+    assert res.restarts_used == 0
+
+
+# Mixed-size pieces on a plate tight enough to spill to 2 plates under some
+# orderings but not others, at factor=1 (coarse_res_mm == working_res_mm, so
+# coarse == fine and coarse fitness is not saturated at the degenerate 1.0
+# every ordering hits when everything trivially fits one plate, as PIECES on
+# (6, 6) does). Used for the epoch/restart regression pins below (ADR-018
+# review, IMPORTANT 1 and 2): PIECES is too small to make epoch and global
+# state ever diverge, so it can't distinguish the epoch-restructure mutations.
+_MIXED_PIECES = [
+    solid(3, 3),
+    solid(2, 4),
+    solid(4, 2),
+    solid(2, 2),
+    solid(3, 2),
+    solid(2, 3),
+    solid(3, 4),
+]
+_MIXED_RES = dict(working_res_mm=0.1, coarse_res_mm=0.1)  # factor=1
+
+
+def test_improve_restarts_coarse_best_never_worse():
+    # Epochs only ADD evaluations after the knob-off stopping point and the
+    # global best is monotone, so the best beam coarse fitness cannot regress.
+    # Non-vacuity: PIECES on (6, 6) packs to one saturated plate (fitness 1.0
+    # for every ordering), making the old version of this test true for any
+    # implementation. _MIXED_PIECES on (6, 8) at factor=1 spills to 2 plates
+    # with ordering-sensitive fill, so both sides are genuinely < 1.0 and
+    # restarts=3 strictly beats restarts=0 at this seed (below), not just
+    # ties it.
+    kwargs = dict(budget_s=60.0, patience=5, min_improvement=10.0, seed=2, **_MIXED_RES)
+    off = improve(_MIXED_PIECES, (6, 8), **kwargs)
+    on = improve(_MIXED_PIECES, (6, 8), restarts=3, **kwargs)
+    off_max = max(c for c, _, _ in off.beam)
+    on_max = max(c for c, _, _ in on.beam)
+    assert off_max < 1.0 and on_max < 1.0  # non-vacuity: not the saturated case
+    assert on_max > off_max  # this seed: restarts strictly improve, not just tie
+    assert on_max == pytest.approx(0.4871961805555555)
+    assert off_max == pytest.approx(0.4533420138888889)
+
+
+def test_improve_restarts_epoch_acceptance_and_restart_seeding_pinned():
+    # Mutation-kill regression (ADR-018 review, IMPORTANT 1). Pins a run where
+    # epoch and global state genuinely diverge (mixed pieces, factor=1, some
+    # epochs stall below the historical global best) against three of the
+    # reviewer's four mutations to the epoch loop:
+    #   (a) `if fit > epoch_fit:` -> `if fit > best_fit:` (deletes epoch-basin
+    #       acceptance: gates in-epoch accepts on the ALL-TIME best instead of
+    #       the epoch's own marker)
+    #   (b) the restart call seeded from `epoch_order`/`epoch_best`/epoch fills
+    #       instead of `best_order`/`best`/`best_fills` (restart must resume
+    #       from the GLOBAL best, not the stale epoch it is replacing)
+    #   (c) deleting the `beam_list = _update_beam(...)` call inside the
+    #       restart branch (the restart's own opening evaluation must reach
+    #       the beam like any other evaluation)
+    # Verified live (see task-3-report.md fix-round section): each mutation
+    # applied to improve.py individually changes evaluations/restarts_used/
+    # improvements/fitness_final/beam vs. this pinned baseline, and reverting
+    # restores it.
+    kwargs = dict(budget_s=60.0, patience=3, min_improvement=0.0, restarts=4, seed=1, **_MIXED_RES)
+    res = improve(_MIXED_PIECES, (6, 8), **kwargs)
+    assert res.evaluations == 28
+    assert res.restarts_used == 4
+    assert res.improvements == 2
+    assert res.fitness_final == pytest.approx(0.4871961805555555)
+    assert sorted(round(c, 10) for c, _, _ in res.beam) == [
+        0.4377170139,
+        0.4533420139,
+        0.4533420139,
+        0.4533420139,
+        0.4871961806,
+    ]
+
+
+def test_improve_restarts_global_best_promotion_pinned():
+    # Mutation-kill regression (ADR-018 review, IMPORTANT 1), companion to the
+    # test above. This seed/patience/restarts combination triggers mutation
+    # (d) -- deleting the "if fit > best_fit: best = ...; improvements += 1;
+    # on_improve(...)" promotion block inside the restart branch -- which the
+    # test above does not catch (a restart's opening evaluation does not beat
+    # the historical best at that seed, so the promotion block is a no-op
+    # there). Here a restart's opening evaluation IS a new global best, so
+    # skipping the promotion undercounts res.improvements. Also re-verified
+    # live against mutations (a) and (c), which this fixture also kills.
+    kwargs = dict(budget_s=60.0, patience=8, min_improvement=0.0, restarts=3, seed=20, **_MIXED_RES)
+    res = improve(_MIXED_PIECES, (6, 8), **kwargs)
+    assert res.evaluations == 44
+    assert res.restarts_used == 3
+    assert res.improvements == 2
+    assert res.fitness_final == pytest.approx(0.4871961805555555)
+    assert sorted(round(c, 10) for c, _, _ in res.beam) == [
+        0.4377170139,
+        0.4377170139,
+        0.4533420139,
+        0.4533420139,
+        0.4871961806,
+    ]
+
+
+def test_improve_restarts_same_seed_same_result():
+    kwargs = dict(
+        budget_s=60.0, patience=3, min_improvement=10.0, seed=7, restarts=2, straggler_moves=True
+    )
+    a = improve(PIECES, (6, 6), **kwargs)
+    b = improve(PIECES, (6, 6), **kwargs)
+    assert a.placements == b.placements
+    assert (a.evaluations, a.restarts_used) == (b.evaluations, b.restarts_used)
+
+
+@pytest.mark.parametrize(
+    "flag, expected_table", [(False, "_MOVES"), (True, "_MOVES_STRAGGLER")], ids=["off", "on"]
+)
+def test_improve_straggler_moves_selects_table(monkeypatch, flag, expected_table):
+    # improve() resolves `perturb` from module globals at call time, so a
+    # module-attribute spy intercepts (same pattern as the consolidate spies).
+    seen = []
+    real = improve_mod.perturb
+
+    def spy(order, placements, fills, rng, moves):
+        seen.append(moves)
+        return real(order, placements, fills, rng, moves)
+
+    monkeypatch.setattr(improve_mod, "perturb", spy)
+    improve(PIECES, (6, 6), budget_s=60.0, patience=2, min_improvement=10.0, straggler_moves=flag)
+    assert seen
+    assert all(m is getattr(improve_mod, expected_table) for m in seen)
 
 
 def test_improve_budget_stop_terminates_before_any_iteration(monkeypatch):

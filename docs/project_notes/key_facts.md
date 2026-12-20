@@ -79,6 +79,12 @@ This file tracks important project configuration, constants, and environment det
   pure greedy output (budget-0 paths skip it) — the slack it exploits lives in
   realized-coarse candidates.
 
+## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
+- `packing.restarts` (default 3, >= 0): epoch restarts on stall; patience is
+  per-epoch when > 0; library default 0 (ADR-018).
+- `packing.straggler_moves` (default true): straggler-promote perturbation
+  operator; library default False (ADR-018).
+
 ## Real-World Benchmarks (user's machine, 30 Tome of Demons pieces)
 - **2026-08-01** (0.1mm/px, 8 rot): extraction/caching 204s; pack+export+verify+report 477s; → 4 plates at 54–62% occupancy, ~200–270MB merged STL per plate.
 - **2026-08-06** greedy comparison (budget 0, 0.1mm/px), single repack cost + result:
@@ -98,6 +104,8 @@ This file tracks important project configuration, constants, and environment det
 - **Margin handling (ADR-009)**: cached footprints are undilated at canonical 0.05 mm/px; spacing dilation + conservative downsample happen at load time (`plate_packer.loading.prepare_mask`); packer core is margin-unaware.
 - **`spacing_mm` default is 1.0mm (2026-08-07, was 2.0mm; user-approved)** — the true inter-piece gap (ADR-010); 1mm packs denser on the benchmark set while keeping the 4-plate floor. Tunable per support geometry; applied at load time so re-runs at other values reuse the undilated cache.
 - **Config surface**: plate dims (mm) + optional unusable-region mask, build volume Z, raster resolution, min spacing, rotation steps, placement heuristic, improvement time budget — single dataclass or TOML.
+- `docs/configuration.md` is the single-source config-knob reference —
+  `tests/test_docs.py` fails CI if a PackConfig field is missing from it.
 
 ## Usage Tips
 - Organize facts by category; prefer bullet lists over tables for easy editing.
