@@ -125,6 +125,7 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError("packing.edge_contact_weight must be >= 0")
     if not (0.0 <= cfg.nest_alpha <= 1.0):
         raise ValueError("packing.nest_alpha must be in [0, 1]")
+    # int() would silently enable costly retries for TOML true or truncate a float.
     if type(cfg.ejection_trials) is not int or cfg.ejection_trials < 0:
         raise ValueError(
             f"packing.ejection_trials must be a nonnegative integer, got {cfg.ejection_trials!r}"
