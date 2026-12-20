@@ -7,6 +7,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 import trimesh
+from rich.text import Text
 from typer.testing import CliRunner
 
 from plate_packer.cli import app
@@ -140,7 +141,8 @@ def _pack_pair(tmp_path: Path, offset: float = 0.0, budget: str = "0") -> tuple[
             str(tmp_path / "plates"),
         ],
     )
-    return result.exit_code, result.output
+    # Rich can insert color escapes inside --force on CI terminals.
+    return result.exit_code, Text.from_ansi(result.output).plain
 
 
 def test_export_collision_hidden_by_shadow_union(
