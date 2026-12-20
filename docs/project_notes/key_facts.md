@@ -80,7 +80,7 @@ This file tracks important project configuration, constants, and environment det
   realized-coarse candidates.
 
 ## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
-- `packing.restarts` (default 3, >= 0): epoch restarts on stall; patience is
+- `packing.restarts` (default 0 as of 2026-12-19, >= 0): epoch restarts on stall; patience is
   per-epoch when > 0; library default 0 (ADR-018).
 - `packing.straggler_moves` (default true): straggler-promote perturbation
   operator; library default False (ADR-018).

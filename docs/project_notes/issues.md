@@ -12,13 +12,29 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-19 - [PR #14](https://github.com/jaydee829/plate-packer/pull/14) Tome ablation
+
+All runs at 2a2ae9e used the same 30 pieces, seed 0, support-aware packing,
+1 mm spacing, beam 5, patience 30 and a 2700 s coarse budget. All 16 exports
+passed verification. Each run used four plates and consolidation dropped none.
+
+| Straggler moves | Restarts used / allowed | Evaluations | Final fitness | Last plate | Elapsed |
+| --- | --- | --- | --- | --- | --- |
+| On | 1 / 3 | 105 | 0.3134 | 4 pieces, 16.4% | 1h 38m 39s |
+| On | 0 / 0 | 82 | 0.3134 | 4 pieces, 16.4% | 1h 22m 32s |
+| Off | 3 / 3 | 128 | 0.3076 | 3 pieces, 19.4% | 1h 44m 21s |
+| Off | 0 / 0 | 44 | 0.3041 | 5 pieces, 20.7% | 1h 19m 07s |
+
+With straggler moves enabled, both runs reported identical placements.
+Keep those moves on and make restarts opt-in pending evidence across more seeds.
+
 ### 2026-12-19 - #15 - Keep generated plates out of recursive packing inputs
 - **Status**: Fix implemented on `fix/exclude-nested-output`.
 - **Description**: Exclude the active nested output tree during pack discovery. Reject a scan root equal to the output directory.
 - **URL**: https://github.com/jaydee829/plate-packer/issues/15
 
 ### 2026-08-09 - SEARCH-DIVERSITY: Epoch-based restarts + straggler-first perturbation (ADR-018)
-- **Status**: Completed, awaiting baseline + merge
+- **Status**: Merged and benchmarked on 2026-12-19. See results above.
 - **Description**: `packing.restarts` (default 3, >= 0) turns the ILS's `patience`
   stall into an epoch-restart trigger — the incumbent restarts from a fresh
   ordering (rotating straggler-promoted global best, pure random permutation,
@@ -31,11 +47,7 @@ This file tracks work history and ticket references.
   `restarts used/configured`. `docs/configuration.md` added as the
   single-source config-knob reference (all 26 knobs), enforced by
   `tests/test_docs.py`.
-- **URL**: (PR opens with this commit)
-- **Notes**: Baseline pending post-merge user run on the 30-piece Tome set —
-  target 3 plates from the 4-plate plateau (52.2/62.6/62.3/12.9%); A/B each
-  knob off. Escalation if still 4 plates: ejection chains (`consolidate()` is
-  the commit mechanism), then 2.5D Z-banding.
+- **URL**: https://github.com/jaydee829/plate-packer/pull/14
 
 ### 2026-08-08 - CONSOLIDATION: Beam-aware last-plate consolidation pass (ADR-017)
 - **Status**: Completed, awaiting baseline + merge

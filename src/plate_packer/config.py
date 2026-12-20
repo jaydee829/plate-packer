@@ -30,7 +30,7 @@ class PackConfig:
     edge_contact_weight: float = 1.0
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
-    restarts: int = 3  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
+    restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
     straggler_moves: bool = True  # straggler-promote perturbation operator (ADR-018)
     ordering: str = "difficulty"
     support_aware: bool = False  # opt-in: pack on base-excluded model_body footprint
