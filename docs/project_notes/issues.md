@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-19 - #15 - Keep generated plates out of recursive packing inputs
+- **Status**: Fix implemented on `fix/exclude-nested-output`.
+- **Description**: Exclude the active nested output tree during pack discovery. Reject a scan root equal to the output directory.
+- **URL**: https://github.com/jaydee829/plate-packer/issues/15
+
 ### 2026-08-09 - SEARCH-DIVERSITY: Epoch-based restarts + straggler-first perturbation (ADR-018)
 - **Status**: Completed, awaiting baseline + merge
 - **Description**: `packing.restarts` (default 3, >= 0) turns the ILS's `patience`

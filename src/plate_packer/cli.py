@@ -40,15 +40,22 @@ def main():
 _EXTENSIONS = {".stl", ".obj"}
 
 
-def _discover(paths: list[Path]) -> list[Path]:
+def _discover(paths: list[Path], *, output_dir: Path | None = None) -> list[Path]:
+    output = output_dir.resolve() if output_dir is not None else None
     files: list[Path] = []
     for p in paths:
         if p.is_dir():
-            files.extend(q for q in sorted(p.rglob("*")) if q.suffix.lower() in _EXTENSIONS)
+            root = p.resolve()
+            if output == root:
+                raise typer.BadParameter("The output directory cannot be the input directory.")
+            meshes = (q.resolve() for q in sorted(p.rglob("*")) if q.suffix.lower() in _EXTENSIONS)
+            if output is not None and output.is_relative_to(root):
+                meshes = (q for q in meshes if not q.is_relative_to(output))
+            files.extend(meshes)
         elif p.suffix.lower() in _EXTENSIONS:
-            files.append(p)
+            files.append(p.resolve())
     # Dedupe while preserving order, using resolved paths
-    return list(dict.fromkeys(f.resolve() for f in files))
+    return list(dict.fromkeys(files))
 
 
 def _read_selection(from_file: Path) -> list[Path]:
@@ -159,7 +166,7 @@ def pack_command(
     inputs = list(paths) if paths else []
     if from_file is not None:
         inputs += _read_selection(from_file)
-    files = _discover(inputs)
+    files = _discover(inputs, output_dir=out_dir)
     if not files:
         typer.echo("no STL/OBJ files found")
         return
