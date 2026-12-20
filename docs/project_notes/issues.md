@@ -30,7 +30,7 @@ inactive settings, and added coverage for fused residents and search spillover.
 ### 2026-12-19 - Bounded ejection trials (ADR-019)
 - Implemented opt-in single-resident retries with rollback. A synthetic case
   dropped from three plates to two. See the Tome results above.
-- Branch https://github.com/jaydee829/plate-packer/tree/feat/bounded-ejections
+- https://github.com/jaydee829/plate-packer/pull/17
 
 ### 2026-12-19 - [PR #14](https://github.com/jaydee829/plate-packer/pull/14) Tome ablation
 

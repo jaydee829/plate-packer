@@ -420,7 +420,7 @@ def consolidate(
                     edge_weight,
                     nest_alpha,
                 )
-                if target:
+                if target is not None:
                     plate_idx = idx
                     break
             if target is None:
@@ -458,6 +458,7 @@ def consolidate(
                     break
         if result is None:
             break
+        assert {p.plate for p in result} == set(range(last)), "noncontiguous consolidated plates"
         current = result
         dropped += 1
     return sorted(current, key=lambda p: p.piece), dropped

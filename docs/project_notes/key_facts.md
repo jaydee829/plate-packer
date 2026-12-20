@@ -85,6 +85,7 @@ This file tracks important project configuration, constants, and environment det
   All 301 Tome retries failed on seed 0, adding about 163 minutes with no gain.
 - `packing.restarts` (default 0 as of 2026-12-19, >= 0): epoch restarts on stall; patience is
   per-epoch when > 0; library default 0 (ADR-018).
+  TODO (2026-12-20) Revisit this default across more seeds and piece sets.
 - `packing.straggler_moves` (default true): straggler-promote perturbation
   operator; library default False (ADR-018).
 
