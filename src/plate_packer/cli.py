@@ -143,7 +143,7 @@ def pack_command(
         None,
         "--budget",
         help="coarse-search budget in seconds (0 = plain greedy; default: config). "
-        "Total runtime also includes up to (beam+1) unbudgeted fine packs after.",
+        "Up to (beam+1) fine packs and all ejection retries run outside this budget.",
     ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
     coarse_res: float = typer.Option(
@@ -281,6 +281,10 @@ def pack_command(
     # wraps greedy in the improvement search; per-piece validation already ran.
     choose = CHOOSERS[cfg.placement]
     budget_s = cfg.improve_budget_s if budget is None else budget
+    if cfg.ejection_trials and (not cfg.consolidate or budget_s <= 0):
+        typer.echo(
+            "ejection_trials inactive. Enable consolidation and use a positive budget.", err=True
+        )
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
     consolidation_line = None
@@ -303,6 +307,7 @@ def pack_command(
             edge_contact_weight=cfg.edge_contact_weight,
             nest_alpha=cfg.nest_alpha,
             consolidate=cfg.consolidate,
+            ejection_trials=cfg.ejection_trials,
             restarts=cfg.restarts,
             straggler_moves=cfg.straggler_moves,
             ordering=cfg.ordering,

@@ -257,19 +257,32 @@ def test_consolidate_from_toml(tmp_path):
     assert load_config(cfg_file).consolidate is False
 
 
-def test_restarts_default():
-    assert PackConfig().restarts == 3
+@pytest.mark.parametrize(
+    ("value", "shown"), [("-1", "-1"), ("true", "True"), ("2.0", "2.0"), ("1.5", "1.5")]
+)
+def test_ejection_trials_are_opt_in_and_nonnegative(tmp_path: Path, value: str, shown: str) -> None:
+    """Reject invalid trial limits before packing starts."""
+    assert PackConfig().ejection_trials == 0
+    path = tmp_path / "config.toml"
+    path.write_text(f"[packing]\nejection_trials = {value}\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=f"ejection_trials.*{shown}"):
+        load_config(path)
+
+
+def test_restarts_default() -> None:
+    assert PackConfig().restarts == 0
 
 
 def test_restarts_from_toml(tmp_path):
     cfg_file = tmp_path / "config.toml"
-    cfg_file.write_text("[packing]\nrestarts = 0\n", encoding="utf-8")
-    assert load_config(cfg_file).restarts == 0
+    cfg_file.write_text("[packing]\nrestarts = 2\n", encoding="utf-8")
+    assert load_config(cfg_file).restarts == 2
 
 
-def test_restarts_negative_rejected(tmp_path):
+@pytest.mark.parametrize("invalid", ["-1", "true", "2.7"])
+def test_restarts_invalid_rejected(tmp_path: Path, invalid: str) -> None:
     cfg_file = tmp_path / "config.toml"
-    cfg_file.write_text("[packing]\nrestarts = -1\n", encoding="utf-8")
+    cfg_file.write_text(f"[packing]\nrestarts = {invalid}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="restarts"):
         load_config(cfg_file)
 

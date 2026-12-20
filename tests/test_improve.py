@@ -786,6 +786,30 @@ def test_improve_nest_alpha_pure_nesting_affects_placement():
     assert res_contact.fitness_final >= res_contact.fitness_initial
 
 
+def test_ejection_closes_a_synthetic_greedy_spill() -> None:
+    from plate_packer.packer import bottom_left
+
+    pieces = [solid(5, 6), solid(6, 3), solid(2, 8), solid(3, 3)]
+
+    def run(trials: int) -> ImproveResult:
+        return improve(
+            pieces,
+            (10, 10),
+            choose=bottom_left,
+            budget_s=0,
+            coarse_res_mm=0.1,
+            angle_cap=1,
+            ordering="area",
+            consolidate=True,
+            ejection_trials=trials,
+        )
+
+    assert max(p.plate for p in run(0).placements) == 1
+    result = run(1)
+    assert result.plates_dropped == 1
+    assert [p.plate for p in result.placements] == [0] * 4
+
+
 def test_improve_consolidate_on_calls_pass_once_per_candidate(monkeypatch):
     """Plumbing: with the knob on, the consolidation pass runs on every fine
     candidate (budget 0 -> seed's fine re-pack + realized-coarse = 2 calls).
@@ -793,13 +817,13 @@ def test_improve_consolidate_on_calls_pass_once_per_candidate(monkeypatch):
     calls = []
 
     def fake(placements, *args, **kwargs):
-        calls.append(1)
+        calls.append(kwargs.get("ejection_trials"))
         return placements, 0
 
     monkeypatch.setattr(improve_mod, "_consolidate", fake)
     pieces = [solid(10, 8), solid(10, 6)]
-    improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True)
-    assert len(calls) == 2
+    improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True, ejection_trials=2)
+    assert calls == [2, 2]
 
 
 def test_improve_consolidate_off_never_calls_consolidate(monkeypatch):

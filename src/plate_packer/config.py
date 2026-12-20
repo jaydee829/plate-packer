@@ -30,7 +30,8 @@ class PackConfig:
     edge_contact_weight: float = 1.0
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
-    restarts: int = 3  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
+    ejection_trials: int = 0  # Each retry adds fine packing work outside the search budget.
+    restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
     straggler_moves: bool = True  # straggler-promote perturbation operator (ADR-018)
     ordering: str = "difficulty"
     support_aware: bool = False  # opt-in: pack on base-excluded model_body footprint
@@ -69,7 +70,8 @@ def load_config(path: Path | None = None) -> PackConfig:
         ),
         nest_alpha=float(packing.get("nest_alpha", PackConfig.nest_alpha)),
         consolidate=bool(packing.get("consolidate", PackConfig.consolidate)),
-        restarts=int(packing.get("restarts", PackConfig.restarts)),
+        ejection_trials=packing.get("ejection_trials", PackConfig.ejection_trials),
+        restarts=packing.get("restarts", PackConfig.restarts),
         straggler_moves=bool(packing.get("straggler_moves", PackConfig.straggler_moves)),
         ordering=str(packing.get("ordering", PackConfig.ordering)),
         support_aware=bool(packing.get("support_aware", PackConfig.support_aware)),
@@ -123,8 +125,13 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError("packing.edge_contact_weight must be >= 0")
     if not (0.0 <= cfg.nest_alpha <= 1.0):
         raise ValueError("packing.nest_alpha must be in [0, 1]")
-    if cfg.restarts < 0:
-        raise ValueError("packing.restarts must be >= 0")
+    # int() would silently enable costly retries for TOML true or truncate a float.
+    if type(cfg.ejection_trials) is not int or cfg.ejection_trials < 0:
+        raise ValueError(
+            f"packing.ejection_trials must be a nonnegative integer, got {cfg.ejection_trials!r}"
+        )
+    if type(cfg.restarts) is not int or cfg.restarts < 0:
+        raise ValueError(f"packing.restarts must be a nonnegative integer, got {cfg.restarts!r}")
     if cfg.ordering not in ("difficulty", "area"):
         raise ValueError('packing.ordering must be "difficulty" or "area"')
     if cfg.support_cut_cap_mm <= 0:

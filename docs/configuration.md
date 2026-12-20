@@ -8,10 +8,15 @@ load — a bad value fails fast with the messages noted per knob.
 **Single-source rule:** this file documents every `PackConfig` field.
 `tests/test_docs.py` fails CI if a knob is added without documenting it here.
 
-**Library-vs-config layering:** the search knobs `nest_alpha`,
-`consolidate`, `restarts`, and `straggler_moves` default OFF/0 in the
-library API (`pack()`, `improve()`) and ON here — library callers opt in
-explicitly; the CLI opts in via this config.
+The CLI enables `nest_alpha`, `consolidate` and `straggler_moves` by default.
+Library callers opt in explicitly. Both the CLI and the library default
+`restarts` and `ejection_trials` to zero.
+
+Restarts and ejections are opt-in. Both counts require nonnegative TOML
+integers. Floats and booleans are rejected to prevent accidental retries.
+Each ejection trial rebuilds occupancy and repeats the placement search.
+On the 30-piece Tome benchmark (seed 0), 301 retries increased elapsed time
+from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 
 ## `[printer]`
 
@@ -41,7 +46,8 @@ explicitly; the CLI opts in via this config.
 | `edge_contact_weight` | float | `1.0` | >= 0 | Weight of plate-border pixels in the contact score; > 1 favors hugging the plate edge. |
 | `nest_alpha` | float | `0.5` | in [0, 1] | Anchor-score blend on the raft-fusion path: `(1-a)*contact + a*nesting`. `0` = pure contact scoring (ADR-016). |
 | `consolidate` | bool | `true` | — | Beam-aware last-plate consolidation post-pass: every fine candidate is consolidated and the winner is chosen plate-count-first (ADR-017). |
-| `restarts` | int | `3` | >= 0 | Epoch restarts on search stall: instead of stopping, restart from a fresh ordering (rotating straggler-promoted best, random permutation, jittered difficulty). `0` = single-basin ILS (ADR-018). |
+| `ejection_trials` | int | `0` | >= 0 | With consolidation and a positive CLI search budget, retry a failed round by moving one resident at a time, smallest first. Limits alternatives per round per fine candidate. Extra fine packing time falls outside the coarse budget. Zero disables retries. |
+| `restarts` | int | `0` | >= 0 | Extra searches after a stall. Positive values rotate through straggler-first, random and jittered difficulty orderings (ADR-018). |
 | `straggler_moves` | bool | `true` | — | Adds the straggler-promote perturbation (all min-fill-plate pieces to the ordering front) to the search's move table (ADR-018). |
 | `ordering` | str | `"difficulty"` | `"difficulty"` or `"area"` | Greedy seed order: area x elongation descending, or legacy largest-area-first. |
 | `support_aware` | bool | `false` | — | Opt-in: pack on the base-excluded `model_body` footprint, recovering interior concavity; enables raft-fusion nesting (ADR-013, ADR-015). |

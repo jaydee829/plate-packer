@@ -230,6 +230,19 @@ def test_pack_spillover_to_second_plate(tmp_path, monkeypatch):
     assert (tmp_path / "plates" / "plate_02.stl").exists()
 
 
+@pytest.mark.parametrize(("budget", "enabled"), [("0", "true"), ("0.01", "false")])
+def test_inactive_trials_explained(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, budget: str, enabled: str
+) -> None:
+    src = _setup(tmp_path, monkeypatch)
+    with (tmp_path / "config.toml").open("a") as cfg:
+        cfg.write(f"ejection_trials = 2\nconsolidate = {enabled}\n")
+    result = runner.invoke(app, ["pack", str(src), "--budget", budget])
+    assert result.exit_code == 0, result.output
+    assert "ejection_trials inactive" in result.stderr
+    assert "ejection_trials" not in result.stdout
+
+
 def test_pack_budget_zero_is_plain_greedy(tmp_path, monkeypatch):
     src = _setup(tmp_path, monkeypatch)
     result = runner.invoke(app, ["pack", str(src), "--budget", "0"])
@@ -675,7 +688,9 @@ def test_pack_threads_restart_knobs_to_improve(tmp_path, monkeypatch):
     stl_dir = tmp_path / "stls"
     _write_pieces(stl_dir, 2)
     cfg = tmp_path / "config.toml"
-    cfg.write_text("[packing]\nrestarts = 1\nstraggler_moves = false\n", encoding="utf-8")
+    cfg.write_text(
+        "[packing]\nrestarts = 1\nstraggler_moves = false\nejection_trials = 2\n", encoding="utf-8"
+    )
     seen = {}
     real_improve = cli_mod.improve
 
@@ -701,6 +716,7 @@ def test_pack_threads_restart_knobs_to_improve(tmp_path, monkeypatch):
     )
     assert result.exit_code == 0, result.output
     assert seen["restarts"] == 1
+    assert seen["ejection_trials"] == 2
     assert seen["straggler_moves"] is False
 
 

@@ -407,18 +407,41 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - **Decision:** (1) the `patience` stall becomes a restart trigger: the
   incumbent restarts from a fresh ordering — rotating straggler-promoted
   global best, pure random permutation, jittered difficulty — up to
-  `packing.restarts` times (default 3; per-epoch patience). Global
+  `packing.restarts` times (originally 3, now 0, per-epoch patience). Global
   best/beam/improvements semantics unchanged; perturbation and shake work
   against the epoch best. (2) new `_move_straggler_promote` operator (all
   min-fill-plate pieces to the ordering front, shuffled) in a second move
   table gated by `packing.straggler_moves` (default true). Library defaults
   off/0; knob-off byte-identical (pinned).
+- **Amended 2026-12-20.** Restarts are opt-in (default 0) by project decision.
+  The [PR #14 ablation](issues.md#2026-12-19---pr-14-tome-ablation) used only
+  seed 0. All four runs needed four plates. With straggler moves on, restarts
+  added 16 minutes for the same placements. Revisit after testing more seeds.
 - **Guarantee:** coarse global best is monotone vs. restarts=0 on the same
   seed (epochs only add evaluations). The FINE outcome is expected-better
   but NOT guaranteed — new beam entries can displace an ordering that would
   have won at fine resolution.
 - **Also:** `docs/configuration.md` is the single-source knob reference,
   enforced by tests/test_docs.py (every PackConfig field must appear).
+
+### ADR-019: Bounded single-piece ejection (2026-12-19)
+
+The Tome ablations all needed four plates. Direct consolidation cannot open
+a larger gap by moving a resident. After direct placement fails, try removing
+one resident, placing the last plate's pieces, then reinserting the resident
+on any earlier plate. Start with small residents because they need less space.
+Rebuild occupancy from fixed pieces for each attempt so shared raft pixels survive.
+Only commit complete rounds. Reuse the same angle, scoring and legality checks.
+
+The trial limit applies separately to each round and fine candidate. Default
+to zero because retries add unbudgeted fine-resolution work. A higher limit
+tries more residents independently.
+
+**Amended 2026-12-20.** All 301 Tome retries failed before reinsertion
+and added 163 minutes. Only synthetic tests demonstrate successful
+reinsertion. Keep the option for future tests. If further representative
+jobs with nesting also show no reduction in plates, review whether to
+retire the feature before investing in deeper chains.
 
 ## Usage Tips
 
