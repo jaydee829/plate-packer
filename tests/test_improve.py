@@ -1,6 +1,7 @@
 """Tests for the improvement loop: fitness, moves, ILS (spec 2026-08-05)."""
 
 from itertools import pairwise
+from typing import TypedDict
 
 import numpy as np
 import pytest
@@ -275,8 +276,19 @@ def test_improve_rejects_coarse_res_below_working(monkeypatch):
         improve([solid(2, 2)], (6, 6), budget_s=0.0, working_res_mm=0.1, coarse_res_mm=0.04)
 
 
+class _SearchOptions(TypedDict, total=False):
+    budget_s: float
+    patience: int
+    min_improvement: float
+    seed: int
+    restarts: int
+    straggler_moves: bool
+    working_res_mm: float
+    coarse_res_mm: float
+
+
 def test_improve_same_seed_same_result():
-    kwargs = dict(budget_s=0.5, patience=10, min_improvement=0.0, seed=7)
+    kwargs = _SearchOptions(budget_s=0.5, patience=10, min_improvement=0.0, seed=7)
     a = improve(PIECES, (6, 6), **kwargs)
     b = improve(PIECES, (6, 6), **kwargs)
     assert a.placements == b.placements
@@ -304,9 +316,10 @@ def test_improve_restarts_extend_the_stalled_search():
     # patience=3 with unmeetable min_improvement: an epoch is its opening
     # evaluation plus 3 stalled ones. Base run: 1 initial + 3 = 4. Each
     # restart adds 1 restart evaluation + 3 stalled: 4 + 2 * 4 = 12.
-    kwargs = dict(budget_s=60.0, patience=3, min_improvement=10.0)
+    kwargs = _SearchOptions(budget_s=60.0, patience=3, min_improvement=10.0)
     base = improve(PIECES, (6, 6), **kwargs)
-    res = improve(PIECES, (6, 6), restarts=2, **kwargs)
+    kwargs["restarts"] = 2
+    res = improve(PIECES, (6, 6), **kwargs)
     assert base.evaluations == 4
     assert res.evaluations == 12
     assert res.restarts_used == 2
@@ -335,7 +348,7 @@ _MIXED_PIECES = [
     solid(2, 3),
     solid(3, 4),
 ]
-_MIXED_RES = dict(working_res_mm=0.1, coarse_res_mm=0.1)  # factor=1
+_MIXED_RES = _SearchOptions(working_res_mm=0.1, coarse_res_mm=0.1)  # factor=1
 
 
 def test_improve_restarts_coarse_best_never_worse():
@@ -347,9 +360,10 @@ def test_improve_restarts_coarse_best_never_worse():
     # with ordering-sensitive fill, so both sides are genuinely < 1.0 and
     # restarts=3 strictly beats restarts=0 at this seed (below), not just
     # ties it.
-    kwargs = dict(budget_s=60.0, patience=5, min_improvement=10.0, seed=2, **_MIXED_RES)
+    kwargs = _SearchOptions(budget_s=60.0, patience=5, min_improvement=10.0, seed=2, **_MIXED_RES)
     off = improve(_MIXED_PIECES, (6, 8), **kwargs)
-    on = improve(_MIXED_PIECES, (6, 8), restarts=3, **kwargs)
+    kwargs["restarts"] = 3
+    on = improve(_MIXED_PIECES, (6, 8), **kwargs)
     off_max = max(c for c, _, _ in off.beam)
     on_max = max(c for c, _, _ in on.beam)
     assert off_max < 1.0 and on_max < 1.0  # non-vacuity: not the saturated case
@@ -376,7 +390,9 @@ def test_improve_restarts_epoch_acceptance_and_restart_seeding_pinned():
     # applied to improve.py individually changes evaluations/restarts_used/
     # improvements/fitness_final/beam vs. this pinned baseline, and reverting
     # restores it.
-    kwargs = dict(budget_s=60.0, patience=3, min_improvement=0.0, restarts=4, seed=1, **_MIXED_RES)
+    kwargs = _SearchOptions(
+        budget_s=60.0, patience=3, min_improvement=0.0, restarts=4, seed=1, **_MIXED_RES
+    )
     res = improve(_MIXED_PIECES, (6, 8), **kwargs)
     assert res.evaluations == 28
     assert res.restarts_used == 4
@@ -401,7 +417,9 @@ def test_improve_restarts_global_best_promotion_pinned():
     # there). Here a restart's opening evaluation IS a new global best, so
     # skipping the promotion undercounts res.improvements. Also re-verified
     # live against mutations (a) and (c), which this fixture also kills.
-    kwargs = dict(budget_s=60.0, patience=8, min_improvement=0.0, restarts=3, seed=20, **_MIXED_RES)
+    kwargs = _SearchOptions(
+        budget_s=60.0, patience=8, min_improvement=0.0, restarts=3, seed=20, **_MIXED_RES
+    )
     res = improve(_MIXED_PIECES, (6, 8), **kwargs)
     assert res.evaluations == 44
     assert res.restarts_used == 3
@@ -417,7 +435,7 @@ def test_improve_restarts_global_best_promotion_pinned():
 
 
 def test_improve_restarts_same_seed_same_result():
-    kwargs = dict(
+    kwargs = _SearchOptions(
         budget_s=60.0, patience=3, min_improvement=10.0, seed=7, restarts=2, straggler_moves=True
     )
     a = improve(PIECES, (6, 6), **kwargs)

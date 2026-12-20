@@ -9,6 +9,7 @@ import numpy as np
 import typer
 
 from plate_packer.angles import angle_candidates
+from plate_packer.bands import raster_bands
 from plate_packer.config import _validate, load_config
 from plate_packer.export import (
     export_plates,
@@ -27,7 +28,15 @@ from plate_packer.footprint_io import (
 )
 from plate_packer.improve import improve
 from plate_packer.loading import prepare_mask
-from plate_packer.packer import CHOOSERS, _fits, pack, rotate_mask, rotate_pair, seed_order
+from plate_packer.packer import (
+    CHOOSERS,
+    _fits,
+    pack,
+    rotate_bands,
+    rotate_mask,
+    rotate_pair,
+    seed_order,
+)
 
 app = typer.Typer(no_args_is_help=True)
 
@@ -38,6 +47,18 @@ def main():
 
 
 _EXTENSIONS = {".stl", ".obj"}
+
+
+def _z_extent(path: Path) -> tuple[float, float]:
+    # Export preserves world Z. Normalizing each mesh independently would
+    # silently compare different physical heights for offset meshes.
+    tris = (
+        read_stl_triangles(path)
+        if path.suffix.lower() == ".stl"
+        else load_piece_mesh(path).triangles
+    )
+    z = tris[np.isfinite(tris).all(axis=(1, 2)), :, 2]
+    return float(z.min()), float(z.max())
 
 
 def _discover(paths: list[Path], *, output_dir: Path | None = None) -> list[Path]:
@@ -280,6 +301,19 @@ def pack_command(
     # Stage 3: pack (placements come back sorted by piece index). budget > 0
     # wraps greedy in the improvement search; per-piece validation already ran.
     choose = CHOOSERS[cfg.placement]
+    band_fields = None
+    cuts = None
+    if cfg.z_bands > 1:
+        extents = [_z_extent(path) for path in piece_files]
+        cuts = np.linspace(
+            min(lo for lo, _ in extents), max(hi for _, hi in extents), cfg.z_bands + 1
+        )[1:-1]
+        band_fields = []
+        for path, full in zip(piece_files, full_masks, strict=True):
+            field = raster_bands(load_piece_mesh(path).triangles, cuts, res, cfg.spacing_mm)
+            if not np.array_equal(field != 0, full):
+                raise typer.BadParameter(f"{path}: Z bands do not match cached full shadow")
+            band_fields.append(field)
     budget_s = cfg.improve_budget_s if budget is None else budget
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
@@ -304,6 +338,7 @@ def pack_command(
             nest_alpha=cfg.nest_alpha,
             consolidate=cfg.consolidate,
             ejection_trials=cfg.ejection_trials,
+            band_fields=band_fields,
             restarts=cfg.restarts,
             straggler_moves=cfg.straggler_moves,
             ordering=cfg.ordering,
@@ -329,8 +364,9 @@ def pack_command(
                 if n
                 else "consolidation: no plates dropped"
             )
-    elif cfg.support_aware:
+    elif cfg.support_aware or band_fields is not None:
         prerot, bound = [], []
+        band_variants = []
         for i in range(len(masks)):
             cand = angle_candidates(
                 masks[i],
@@ -338,10 +374,13 @@ def pack_command(
                 min_edge_frac=cfg.min_edge_frac,
                 safety_grid=cfg.safety_grid,
             )
-            b, fd = {}, {}
+            b, fd, zd = {}, {}, {}
             for a in cand:
-                fr, br, _ = rotate_pair(full_masks[i], masks[i], a)
+                fr, br, affine = rotate_pair(full_masks[i], masks[i], a)
+                if band_fields is not None:
+                    zd[a], _ = rotate_bands(band_fields[i], a, affine, fr, 1)
                 fd[a], b[a] = fr, br
+            band_variants.append(zd)
             prerot.append(b)
             bound.append(fd)
         placements = pack(
@@ -351,6 +390,7 @@ def pack_command(
             choose=choose,
             prerotated=prerot,
             boundary=bound,
+            bands=band_variants if band_fields is not None else None,
             order=seed_order(masks, cfg.ordering),
             validate=False,
             edge_weight=cfg.edge_contact_weight,
@@ -405,10 +445,16 @@ def pack_command(
     # and so the report survives a verify failure for inspection.
     usable = plate_shape[0] * plate_shape[1] - int(plate_mask.sum())
     lines = []
+    if cuts is not None:
+        lines.append(
+            f"Z bands: {cfg.z_bands}, interior boundaries (mm): "
+            + ", ".join(f"{z:.4f}" for z in cuts)
+        )
     for idx, path in enumerate(plate_files):
         on_plate = [pl for pl in placements if pl.plate == idx]
         pct = sum(areas[pl.piece] for pl in on_plate) / usable
-        lines.append(f"{path.name}: {len(on_plate)} pieces, {pct:.1%} occupied")
+        label = "occupied" if cuts is None else "summed projected area / usable area"
+        lines.append(f"{path.name}: {len(on_plate)} pieces, {pct:.1%} {label}")
         for pl in on_plate:
             t4 = transforms[pl.piece]
             ref = full_masks[pl.piece] if cfg.support_aware else masks[pl.piece]

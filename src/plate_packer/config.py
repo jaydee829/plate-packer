@@ -31,6 +31,7 @@ class PackConfig:
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
     ejection_trials: int = 0
+    z_bands: int = 1
     restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
     straggler_moves: bool = True  # straggler-promote perturbation operator (ADR-018)
     ordering: str = "difficulty"
@@ -71,6 +72,7 @@ def load_config(path: Path | None = None) -> PackConfig:
         nest_alpha=float(packing.get("nest_alpha", PackConfig.nest_alpha)),
         consolidate=bool(packing.get("consolidate", PackConfig.consolidate)),
         ejection_trials=packing.get("ejection_trials", PackConfig.ejection_trials),
+        z_bands=packing.get("z_bands", PackConfig.z_bands),
         restarts=int(packing.get("restarts", PackConfig.restarts)),
         straggler_moves=bool(packing.get("straggler_moves", PackConfig.straggler_moves)),
         ordering=str(packing.get("ordering", PackConfig.ordering)),
@@ -82,6 +84,8 @@ def load_config(path: Path | None = None) -> PackConfig:
 
 
 def _validate(cfg: PackConfig) -> None:
+    if type(cfg.z_bands) is not int or not 1 <= cfg.z_bands <= 16:
+        raise ValueError("packing.z_bands must be an integer from 1 to 16")
     if len(cfg.plate_mm) != 2 or any(v <= 0 for v in cfg.plate_mm):
         raise ValueError("printer.plate_mm must be two positive numbers")
     if cfg.build_height_mm <= 0:

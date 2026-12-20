@@ -12,6 +12,13 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-20 - Height-aware nesting (ADR-020)
+- Four bands packed a short block under a canopy on one plate versus two
+  with one band, using both greedy and search paths. Eight bands passed
+  a two-wing Tome export smoke test at 0.2 mm per pixel.
+- The 30-piece comparison is still pending. Keep ejections and restarts off.
+- Branch https://github.com/jaydee829/plate-packer/tree/feat/z-band-nesting
+
 ### 2026-12-20 - [PR #17](https://github.com/jaydee829/plate-packer/pull/17) Tome ejection benchmark
 - Tested 8cf3d0d on the same 30 pieces and settings as the straggler-only run
   below, adding `ejection_trials = 30`. Both runs completed 82 evaluations.

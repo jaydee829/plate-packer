@@ -45,8 +45,29 @@ explicitly; the CLI opts in via this config.
 | `restarts` | int | `0` | >= 0 | Extra searches after a stall. Positive values rotate through straggler-first, random and jittered difficulty orderings (ADR-018). |
 | `straggler_moves` | bool | `true` | — | Adds the straggler-promote perturbation (all min-fill-plate pieces to the ordering front) to the search's move table (ADR-018). |
 | `ordering` | str | `"difficulty"` | `"difficulty"` or `"area"` | Greedy seed order: area x elongation descending, or legacy largest-area-first. |
+| `z_bands` | int | `1` | 1–16 | Shared height bands for collision checks. One preserves the original XY search. Start with 4 or 8 to allow overhangs. See [height-aware nesting](#height-aware-nesting). |
 | `support_aware` | bool | `false` | — | Opt-in: pack on the base-excluded `model_body` footprint, recovering interior concavity; enables raft-fusion nesting (ADR-013, ADR-015). |
 | `support_cut_cap_mm` | float | `3.0` | > 0 | Base-cut detector search window AND the hard ceiling of the raft-fusion zone — geometry above it never overlaps (ADR-014, ADR-015). |
+
+## Height-aware nesting
+
+Set `z_bands = 8` under `[packing]` for eight equal intervals across the
+combined Z extent of this job. A job spanning 0–80 mm gets 10 mm bands.
+All models share those heights and retain their input Z coordinates. A short
+piece can fit beneath an overhang when their occupied bands are disjoint.
+Models are never lifted or stacked.
+
+Every triangle contributes its entire projection to every band it touches.
+Each piece gets half of `spacing_mm` in Z and the usual XY padding. The
+packer treats gaps between surface hits in a vertical column as solid, so
+some physically valid layouts may be rejected. The full outline must fit
+inside the plate. Enabling `support_aware` retains the existing raft fusion
+exception for pairs with accepted raft cuts.
+
+More bands increase processing time. The report lists interior cuts in
+millimeters. Projected areas are summed and may exceed 100% with overhangs.
+The export check still tests the merged XY shadow. It cannot independently
+certify 3D clearance. Inspect the sliced result before printing.
 
 ## `[paths]`
 

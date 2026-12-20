@@ -25,5 +25,10 @@ uv run ruff format . # format
 uv run plate-packer footprints example_stls --footprints-dir footprints
 ```
 
-All config knobs are documented in [docs/configuration.md](docs/configuration.md).
+To try height-aware nesting, add `z_bands = 8` to the `[packing]` section of
+`config.toml`. This lets short parts fit beneath overhangs without moving
+parts vertically. The default of one band preserves the original behavior.
+See [height-aware nesting](docs/configuration.md#height-aware-nesting) for
+clearance assumptions and [the configuration reference](docs/configuration.md)
+for all settings.
 Project knowledge (ADRs, bug log, key facts) lives in [docs/project_notes/](docs/project_notes/).

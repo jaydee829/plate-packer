@@ -12,7 +12,15 @@ import numpy as np
 
 from plate_packer.angles import angle_candidates
 from plate_packer.loading import conservative_downsample
-from plate_packer.packer import Placement, _fits, contact_first, pack, rotate_mask, seed_order
+from plate_packer.packer import (
+    Placement,
+    _fits,
+    contact_first,
+    pack,
+    rotate_bands,
+    rotate_mask,
+    seed_order,
+)
 from plate_packer.packer import consolidate as _consolidate
 
 SHAKE_AFTER = 20
@@ -34,8 +42,7 @@ class ImproveResult:
 
 
 def plate_fills(placements, piece_px, usable_px) -> list[float]:
-    """Per-plate fill fractions from dilated-mask pixel sums (placements never
-    overlap, so fills are additive)."""
+    """Summed dilated areas per plate. Z nesting can push this ratio above one."""
     n = max(p.plate for p in placements) + 1
     totals = [0] * n
     for p in placements:
@@ -61,23 +68,30 @@ def _prerotate_multi_res(pieces, piece_angles, factor):
     return fine, coarse
 
 
-def _prerotate_paired(pieces, fulls, piece_angles, factor):
+def _prerotate_paired(pieces, fulls, piece_angles, factor, band_fields=None):
     """Fine + coarse {angle: mask} for body and full, on a shared canvas per
     angle (rotate_pair). Coarse = block-max downsample of each (supersets =>
     coarse-legal implies fine-legal)."""
     from plate_packer.packer import rotate_pair
 
     fine_b, coarse_b, fine_f, coarse_f = [], [], [], []
-    for body, full, angles in zip(pieces, fulls, piece_angles, strict=True):
+    fine_z, coarse_z = [], []
+    for i, (body, full, angles) in enumerate(zip(pieces, fulls, piece_angles, strict=True)):
         bvar, fvar = {}, {}
+        zvar, pooled = {}, {}
         for a in angles:
-            fr, br, _ = rotate_pair(full, body, a)
+            fr, br, affine = rotate_pair(full, body, a)
+            if band_fields is not None:
+                zvar[a], pooled[a] = rotate_bands(band_fields[i], a, affine, fr, factor)
             fvar[a], bvar[a] = fr, br
+        if band_fields is not None:
+            fine_z.append(zvar)
+            coarse_z.append(pooled)
         fine_b.append(bvar)
         fine_f.append(fvar)
         coarse_b.append({a: conservative_downsample(m, factor) for a, m in bvar.items()})
         coarse_f.append({a: conservative_downsample(m, factor) for a, m in fvar.items()})
-    return fine_b, coarse_b, fine_f, coarse_f
+    return fine_b, coarse_b, fine_f, coarse_f, fine_z or None, coarse_z or None
 
 
 def _scale_placements(placements, scale):
@@ -260,6 +274,7 @@ def improve(
     validate=True,
     on_improve=None,
     ejection_trials: int = 0,
+    band_fields: list[np.ndarray] | None = None,
 ):
     """Coarse-to-fine iterated local search over the greedy insertion order
     (ADR-012).
@@ -362,12 +377,15 @@ def improve(
         angle_candidates(p, cap=angle_cap, min_edge_frac=min_edge_frac, safety_grid=safety_grid)
         for p in pieces
     ]
+    fine_z = coarse_z = None
+    if band_fields is not None and boundary_pieces is None:
+        boundary_pieces = pieces
     if boundary_pieces is None:
         fine_prerot, coarse_prerot = _prerotate_multi_res(pieces, piece_angles, factor)
         fine_bound = coarse_bound = None
     else:
-        fine_prerot, coarse_prerot, fine_bound, coarse_bound = _prerotate_paired(
-            pieces, boundary_pieces, piece_angles, factor
+        fine_prerot, coarse_prerot, fine_bound, coarse_bound, fine_z, coarse_z = _prerotate_paired(
+            pieces, boundary_pieces, piece_angles, factor, band_fields
         )
 
     empty_fine = plate_mask.copy() if plate_mask is not None else np.zeros(plate_shape, np.uint8)
@@ -401,6 +419,7 @@ def improve(
     if not coarse_seats_all:
         coarse_prerot = fine_prerot
         coarse_bound = fine_bound
+        coarse_z = fine_z
         coarse_plate_mask = empty_fine
         coarse_shape = plate_shape
         coarse_piece_px = fine_piece_px
@@ -422,6 +441,7 @@ def improve(
             choose=choose,
             prerotated=coarse_prerot,
             boundary=coarse_bound,
+            bands=coarse_z,
             order=order,
             validate=False,
             edge_weight=edge_contact_weight,
@@ -498,6 +518,7 @@ def improve(
             choose=choose,
             prerotated=fine_prerot,
             boundary=fine_bound,
+            bands=fine_z,
             order=order,
             validate=False,
             edge_weight=edge_contact_weight,
@@ -535,6 +556,7 @@ def improve(
                     # from pack()'s raw-count scoring for no benefit.
                     nest_alpha=nest_alpha if fine_bound is not None else 0.0,
                     ejection_trials=ejection_trials,
+                    bands=fine_z,
                 )
                 if drops:
                     fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))

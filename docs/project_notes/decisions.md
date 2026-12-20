@@ -433,6 +433,28 @@ The trial limit applies separately to each round and fine candidate. Default
 to zero because retries add unbudgeted fine-resolution work. A higher limit
 tries more residents independently. Deeper chains and Tome timing remain open.
 
+### ADR-020: Configurable Z bands for 2.5D nesting (2026-12-20)
+
+The Tome run exhausted all single-resident retries without emptying plate
+four. ADR-007 anticipated that two pieces can share projected area where
+their geometry occupies different heights.
+
+- Split the job's combined world Z extent into 1–16 equal bands. One keeps
+  the previous path. Higher counts use one bit per band in a byte or uint16.
+  Keep these job-dependent fields out of the shared footprint cache.
+- Include each triangle in every touched slab with half the spacing on
+  either side. Fill vertical gaps so upper and lower surfaces enclose solid
+  interiors. This also closes real cavities and sacrifices some nesting.
+- Rotate on the full shadow canvas, then pool each bit independently at
+  coarse resolution. Sum matching band correlations before a single inverse
+  FFT. Valid anchors never wrap, so plate-size FFT padding suffices.
+- The full outline still clears the border. Test fused bodies against
+  fused bodies and full geometry against strict pieces within each band.
+  Check the chosen anchor by bit intersection when updating the grids.
+- Full projected area overlap contributes to nesting scores. Additive fill
+  remains a search metric and can exceed one. Export preserves Z. The
+  existing merged-shadow check alone cannot prove 3D clearance.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

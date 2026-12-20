@@ -80,6 +80,8 @@ This file tracks important project configuration, constants, and environment det
   realized-coarse candidates.
 
 ## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
+- `packing.z_bands` (2026-12-20, default 1, max 16) enables job-wide Z bands
+  above 1. Uses existing spacing in XY and Z. No footprint cache migration.
 - `packing.ejection_trials` (2026-12-19, default 0) limits alternative residents
   per failed consolidation round. Each retry displaces one piece (ADR-019).
 - `packing.restarts` (default 0 as of 2026-12-19, >= 0): epoch restarts on stall; patience is

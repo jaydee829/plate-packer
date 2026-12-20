@@ -12,6 +12,11 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-20 - Z band edges disagreed with the rotated full shadow
+- OpenCV sampled different edge pixels when given a crop-adjusted transform.
+- Rotate on the original expanded canvas and align crops afterward, as for the
+  body mask. Regression coverage checks 30 seeded arbitrary-angle rotations.
+
 <!-- Add new entries below in reverse-chronological order (newest first). -->
 
 ### 2026-12-19 - [#15](https://github.com/jaydee829/plate-packer/issues/15) - Repacking included previous plate exports
