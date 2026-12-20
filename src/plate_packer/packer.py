@@ -347,8 +347,8 @@ def consolidate(
     every move re-verified by the packing legality maps. After direct placement
     fails, ejection_trials allows that many alternative residents per round.
     Each trial displaces one resident and restores it after placing the incoming
-    pieces. With ejections disabled, on pure greedy
-    output the pass is provably a no-op (a spilled piece had no legal earlier
+    pieces. With ejections disabled, this pass leaves pure greedy output
+    unchanged (a spilled piece had no legal earlier
     anchor when placed, and plates only gain occupancy afterwards) -- it
     exists for layouts with slack, e.g. improve()'s realized-coarse
     candidates. boundary=None treats every piece as non-fused (full = body),

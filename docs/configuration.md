@@ -13,6 +13,11 @@ load — a bad value fails fast with the messages noted per knob.
 library API (`pack()`, `improve()`) and ON here — library callers opt in
 explicitly; the CLI opts in via this config.
 
+Restarts and ejections are opt-in. Set `ejection_trials` to a nonnegative
+TOML integer. Floats and booleans are rejected to prevent accidental retries.
+On the 30-piece Tome benchmark (seed 0), 301 retries increased elapsed time
+from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
+
 ## `[printer]`
 
 | key | type | default | constraints | meaning |

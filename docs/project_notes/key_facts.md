@@ -82,6 +82,7 @@ This file tracks important project configuration, constants, and environment det
 ## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
 - `packing.ejection_trials` (2026-12-19, default 0) limits alternative residents
   per failed consolidation round. Each retry displaces one piece (ADR-019).
+  All 301 Tome retries failed on seed 0, adding about 163 minutes with no gain.
 - `packing.restarts` (default 0 as of 2026-12-19, >= 0): epoch restarts on stall; patience is
   per-epoch when > 0; library default 0 (ADR-018).
 - `packing.straggler_moves` (default true): straggler-promote perturbation
