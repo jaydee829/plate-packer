@@ -25,4 +25,5 @@ uv run ruff format . # format
 uv run plate-packer footprints example_stls --footprints-dir footprints
 ```
 
+All config knobs are documented in [docs/configuration.md](docs/configuration.md).
 Project knowledge (ADRs, bug log, key facts) lives in [docs/project_notes/](docs/project_notes/).

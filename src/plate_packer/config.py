@@ -30,6 +30,8 @@ class PackConfig:
     edge_contact_weight: float = 1.0
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
+    restarts: int = 3  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
+    straggler_moves: bool = True  # straggler-promote perturbation operator (ADR-018)
     ordering: str = "difficulty"
     support_aware: bool = False  # opt-in: pack on base-excluded model_body footprint
     support_cut_cap_mm: float = 3.0  # search-window / max base-cut height (mm); also the
@@ -67,6 +69,8 @@ def load_config(path: Path | None = None) -> PackConfig:
         ),
         nest_alpha=float(packing.get("nest_alpha", PackConfig.nest_alpha)),
         consolidate=bool(packing.get("consolidate", PackConfig.consolidate)),
+        restarts=int(packing.get("restarts", PackConfig.restarts)),
+        straggler_moves=bool(packing.get("straggler_moves", PackConfig.straggler_moves)),
         ordering=str(packing.get("ordering", PackConfig.ordering)),
         support_aware=bool(packing.get("support_aware", PackConfig.support_aware)),
         support_cut_cap_mm=float(packing.get("support_cut_cap_mm", PackConfig.support_cut_cap_mm)),
@@ -119,6 +123,8 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError("packing.edge_contact_weight must be >= 0")
     if not (0.0 <= cfg.nest_alpha <= 1.0):
         raise ValueError("packing.nest_alpha must be in [0, 1]")
+    if cfg.restarts < 0:
+        raise ValueError("packing.restarts must be >= 0")
     if cfg.ordering not in ("difficulty", "area"):
         raise ValueError('packing.ordering must be "difficulty" or "area"')
     if cfg.support_cut_cap_mm <= 0:

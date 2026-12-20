@@ -12,6 +12,26 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-08-09 - SEARCH-DIVERSITY: Epoch-based restarts + straggler-first perturbation (ADR-018)
+- **Status**: Completed, awaiting baseline + merge
+- **Description**: `packing.restarts` (default 3, >= 0) turns the ILS's `patience`
+  stall into an epoch-restart trigger — the incumbent restarts from a fresh
+  ordering (rotating straggler-promoted global best, pure random permutation,
+  jittered difficulty), up to `restarts` times, patience becoming per-epoch;
+  global best/beam/improvements semantics unchanged. `packing.straggler_moves`
+  (default true) adds a `_move_straggler_promote` operator (all min-fill-plate
+  pieces to the ordering front, shuffled) in a second move table. Both knobs
+  off/0 by library default; knob-off byte-identical (pinned). `improve.py`'s
+  ILS in `plate_packer`; `ImproveResult.restarts_used`; CLI report line gains
+  `restarts used/configured`. `docs/configuration.md` added as the
+  single-source config-knob reference (all 26 knobs), enforced by
+  `tests/test_docs.py`.
+- **URL**: (PR opens with this commit)
+- **Notes**: Baseline pending post-merge user run on the 30-piece Tome set —
+  target 3 plates from the 4-plate plateau (52.2/62.6/62.3/12.9%); A/B each
+  knob off. Escalation if still 4 plates: ejection chains (`consolidate()` is
+  the commit mechanism), then 2.5D Z-banding.
+
 ### 2026-08-08 - CONSOLIDATION: Beam-aware last-plate consolidation pass (ADR-017)
 - **Status**: Completed, awaiting baseline + merge
 - **Description**: `packer.consolidate()` re-places each last-plate piece onto earlier plates (largest-full-area first, first-fit plates, same `_best_spot_bounded` legality + ADR-016 scoring), all-or-nothing per round on scratch state (failed round keeps last committed state), looping until failure. improve() (`consolidate=False` lib / `packing.consolidate=true` config) consolidates EVERY fine candidate and selects plate-count-first, fitness-second (gated: knob-off = pure-fitness, byte-identical). `ImproveResult.plates_dropped`; CLI report line (echo + report.txt), improve path only. **Greedy-tightness theorem**: pure greedy output provably cannot consolidate (spilled ⇒ no legal earlier anchor then, plates only fill after), so budget-0 paths skip the pass; the exploitable slack lives in realized-coarse candidates (block-max-conservative masks scale to fine with room). Fitness caveat: fitness_final MAY drop below fitness_initial when a fewer-plates candidate wins — plate count is the primary objective; per-candidate fitness never lowered. Spec: `docs/superpowers/specs/2026-08-08-last-plate-consolidation-design.md`.

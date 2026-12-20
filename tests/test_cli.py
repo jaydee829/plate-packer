@@ -194,6 +194,7 @@ def test_pack_budget_zero_is_plain_greedy(tmp_path, monkeypatch):
     assert result.exit_code == 0
     assert "improve:" not in result.output
     assert "improvement:" not in result.output
+    assert "restarts" not in result.output
 
 
 def test_pack_improvement_summary_in_report(tmp_path, monkeypatch):
@@ -624,3 +625,47 @@ def test_pack_budget0_has_no_consolidation_line(tmp_path):
     )
     assert result.exit_code == 0, result.output
     assert "consolidation:" not in result.output
+
+
+def test_pack_threads_restart_knobs_to_improve(tmp_path, monkeypatch):
+    import plate_packer.cli as cli_mod
+
+    stl_dir = tmp_path / "stls"
+    _write_pieces(stl_dir, 2)
+    cfg = tmp_path / "config.toml"
+    cfg.write_text("[packing]\nrestarts = 1\nstraggler_moves = false\n", encoding="utf-8")
+    seen = {}
+    real_improve = cli_mod.improve
+
+    def spy(*args, **kwargs):
+        seen.update(kwargs)
+        return real_improve(*args, **kwargs)
+
+    monkeypatch.setattr(cli_mod, "improve", spy)
+    result = CliRunner().invoke(
+        app,
+        [
+            "pack",
+            str(stl_dir),
+            "--config",
+            str(cfg),
+            "--footprints-dir",
+            str(tmp_path / "fp"),
+            "--out",
+            str(tmp_path / "out"),
+            "--budget",
+            "1",
+        ],
+    )
+    assert result.exit_code == 0, result.output
+    assert seen["restarts"] == 1
+    assert seen["straggler_moves"] is False
+
+
+def test_pack_report_contains_restart_summary(tmp_path, monkeypatch):
+    src = _setup(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["pack", str(src), "--budget", "1"])
+    assert result.exit_code == 0, result.output
+    report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
+    assert ", restarts " in report
+    assert ", restarts " in result.output
