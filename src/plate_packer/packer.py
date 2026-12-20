@@ -437,7 +437,10 @@ def consolidate(
                 full_nf_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
             full_all_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
             moved.append(Placement(p.piece, plate_idx, row, col, angle, score))
-        return sorted(keep + moved, key=lambda p: p.piece)
+        candidate = keep + moved
+        if {p.plate for p in candidate} != set(range(last)):
+            return None
+        return sorted(candidate, key=lambda p: p.piece)
 
     dropped = 0
     while (last := max(p.plate for p in current)) > 0:
@@ -458,7 +461,6 @@ def consolidate(
                     break
         if result is None:
             break
-        assert {p.plate for p in result} == set(range(last)), "noncontiguous consolidated plates"
         current = result
         dropped += 1
     return sorted(current, key=lambda p: p.piece), dropped

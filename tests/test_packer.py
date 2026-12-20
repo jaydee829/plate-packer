@@ -917,6 +917,28 @@ def test_eject_resident_into_other_plate_to_free_contiguous_space() -> None:
     ]
 
 
+def test_ejection_rejects_empty_middle_plate_from_stateful_chooser() -> None:
+    # Built-in first-fit cannot leave a sole resident's plate empty because
+    # the direct round would have succeeded. A custom chooser can change its mind.
+    attempts = 0
+
+    def delayed(legal: np.ndarray, contact: np.ndarray) -> tuple[int, int] | None:
+        nonlocal attempts
+        attempts += 1
+        return None if attempts <= 2 else bottom_left(legal, contact)
+
+    start = [_pl(0, 0, 0, 0), _pl(1, 1, 0, 0), _pl(2, 2, 0, 0)]
+    out = consolidate(
+        start.copy(),
+        _blocks(4, 1, 3),
+        None,
+        np.zeros((10, 10), np.uint8),
+        choose=delayed,
+        ejection_trials=1,
+    )
+    assert out == (start, 0)
+
+
 def test_fused_resident_can_move_onto_another_raft() -> None:
     # Plate one has only a one-column gap. The two-column resident fits
     # there only if its raft can overlap the fixed neighbor's raft.

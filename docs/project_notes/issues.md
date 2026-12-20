@@ -24,8 +24,8 @@ inactive settings, and added coverage for fused residents and search spillover.
 - Observed returns from each consolidation attempt across 12 fine candidates.
   All 301 single-resident retries failed. 200 placed zero incoming pieces,
   98 placed one and 3 placed two. Each last plate held 4–6 pieces, so none
-  reached reinsertion. Increasing the trial limit cannot add any residents
-  for these candidates. Keep retries off by default.
+  reached reinsertion. Every eligible resident was tried, so increasing
+  the limit would leave these results unchanged. Keep retries off by default.
 
 ### 2026-12-19 - Bounded ejection trials (ADR-019)
 - Implemented opt-in single-resident retries with rollback. A synthetic case
