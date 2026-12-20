@@ -196,6 +196,11 @@ def verify_export_bands(
         # export_plates writes each mesh contiguously, even for overlapping XY shadows.
         part = triangles[offset : offset + count]
         offset += count
+        finite = np.isfinite(part).all(axis=(1, 2))
+        if not finite.all():
+            part = part[finite]
+        if not len(part):
+            raise ValueError(f"No finite exported triangles for {name}")
         z = part[:, :, 2].astype(float)
         lo, hi = z.min(axis=1), z.max(axis=1)
         full = np.zeros_like(all_full)
@@ -205,6 +210,7 @@ def verify_export_bands(
             touched = (lo <= upper + spacing_mm / 2) & (hi >= lower - spacing_mm / 2)
             if not touched.any():
                 continue
+            # verify_plate has already checked the entire STL against the plate edges.
             shadow, _ = _rasterize_plate_shadow(part[touched], res, plate_mm, 0)
             occupied = shadow != 0
             first[occupied] = np.minimum(first[occupied], k)
@@ -214,7 +220,8 @@ def verify_export_bands(
         body = np.zeros_like(full)
         projected = None
         if cut:
-            above = hi > np.nanmin(lo) + cut
+            # Match extract_footprints: keep every face reaching above the raft cut.
+            above = hi > lo.min() + cut
             projected, _ = _rasterize_plate_shadow(part[above], res, plate_mm, 0)
         for k in range(len(cuts) + 1):
             plane = ((first <= k) & (k <= last)).astype(np.uint8)

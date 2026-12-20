@@ -336,6 +336,8 @@ def pack_command(
     export_parts: list[tuple[str, int, float]] = []
     if cfg.z_bands > 1:
         cuts = _job_cuts(piece_files, cfg.z_bands)
+        if no_verify:
+            typer.echo("Warning: skipping exported Z band checks and XY verification.", err=True)
         band_fields = []
         for path, full, raft_cut in zip(piece_files, full_masks, raft_cuts, strict=True):
             triangles = load_piece_mesh(path).triangles

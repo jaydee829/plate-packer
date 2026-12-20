@@ -78,6 +78,12 @@ It checks spacing and honors the raft exception. Raster rounding near
 the clearance limit can affect the result. Inspect the sliced result before
 printing. `--no-verify` skips both checks.
 
+A mismatch between any rotated band's union and the full shadow stops
+the job before search. This is intentional. Dropping individual rotations
+would change the set of legal placements. Rebuild stale footprints with
+`--force`. If the named rotation still fails, use one band and report
+the mesh, angle and working resolution.
+
 ## `[paths]`
 
 | key | type | default | constraints | meaning |
