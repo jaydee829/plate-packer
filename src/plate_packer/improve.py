@@ -259,6 +259,7 @@ def improve(
     boundary_pieces=None,
     validate=True,
     on_improve=None,
+    ejection_trials: int = 0,
 ):
     """Coarse-to-fine iterated local search over the greedy insertion order
     (ADR-012).
@@ -326,7 +327,8 @@ def improve(
     consolidate=True runs the last-plate consolidation pass (ADR-017) on
     every fine candidate and selects the winner by plate count first,
     fitness second; plates_dropped reports the winner's drops. Off (default)
-    preserves pure fitness selection.
+    preserves pure fitness selection. With consolidation enabled, ejection_trials
+    bounds single-resident retries per round for each fine candidate.
 
     restarts (default 0) turns the patience stall into a restart trigger:
     instead of terminating, the search restarts its incumbent from a fresh
@@ -344,6 +346,8 @@ def improve(
     counts restarts actually performed (< restarts when the wall-clock budget
     expires first).
     """
+    if ejection_trials < 0:
+        raise ValueError("ejection_trials must be >= 0")
     if restarts < 0:
         raise ValueError(f"restarts must be >= 0, got {restarts}")
     choose = choose or contact_first
@@ -530,6 +534,7 @@ def improve(
                     # so a nonzero alpha would normalize contact scores away
                     # from pack()'s raw-count scoring for no benefit.
                     nest_alpha=nest_alpha if fine_bound is not None else 0.0,
+                    ejection_trials=ejection_trials,
                 )
                 if drops:
                     fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))

@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-19 - Bounded ejection trials (ADR-019)
+- Implemented opt-in single-resident retries with rollback. A synthetic case
+  dropped from three plates to two. The 30-piece Tome benchmark remains pending.
+- Branch https://github.com/jaydee829/plate-packer/tree/feat/bounded-ejections
+
 ### 2026-12-19 - [PR #14](https://github.com/jaydee829/plate-packer/pull/14) Tome ablation
 
 All runs at 2a2ae9e used the same 30 pieces, seed 0, support-aware packing,
@@ -29,7 +34,7 @@ With straggler moves enabled, both runs reported identical placements.
 Keep those moves on and make restarts opt-in pending evidence across more seeds.
 
 ### 2026-12-19 - #15 - Keep generated plates out of recursive packing inputs
-- **Status**: Fix implemented on `fix/exclude-nested-output`.
+- **Status**: Merged in [PR #16](https://github.com/jaydee829/plate-packer/pull/16).
 - **Description**: Exclude the active nested output tree during pack discovery. Reject a scan root equal to the output directory.
 - **URL**: https://github.com/jaydee829/plate-packer/issues/15
 

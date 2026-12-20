@@ -793,13 +793,13 @@ def test_improve_consolidate_on_calls_pass_once_per_candidate(monkeypatch):
     calls = []
 
     def fake(placements, *args, **kwargs):
-        calls.append(1)
+        calls.append(kwargs["ejection_trials"])
         return placements, 0
 
     monkeypatch.setattr(improve_mod, "_consolidate", fake)
     pieces = [solid(10, 8), solid(10, 6)]
-    improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True)
-    assert len(calls) == 2
+    improve_mod.improve(pieces, (10, 30), budget_s=0.0, consolidate=True, ejection_trials=2)
+    assert calls == [2, 2]
 
 
 def test_improve_consolidate_off_never_calls_consolidate(monkeypatch):

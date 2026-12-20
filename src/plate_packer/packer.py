@@ -334,6 +334,8 @@ def consolidate(
     choose=None,
     edge_weight=1.0,
     nest_alpha=0.0,
+    *,
+    ejection_trials: int = 0,
 ):
     """Last-plate consolidation post-pass (ADR-017). Repeatedly try to move
     every piece of the last plate onto earlier plates using the same legality
@@ -342,7 +344,10 @@ def consolidate(
     new last plate. Returns (placements sorted by piece, plates dropped).
 
     Never worsens: output is the input piece set on <= the input plate count,
-    every move re-verified by the packing legality maps. On pure greedy
+    every move re-verified by the packing legality maps. After direct placement
+    fails, ejection_trials allows that many alternative residents per round.
+    Each trial displaces one resident and restores it after placing the incoming
+    pieces. With ejections disabled, on pure greedy
     output the pass is provably a no-op (a spilled piece had no legal earlier
     anchor when placed, and plates only gain occupancy afterwards) -- it
     exists for layouts with slack, e.g. improve()'s realized-coarse
@@ -352,6 +357,8 @@ def consolidate(
     successful rounds (each round removes exactly one plate index)."""
     if not 0.0 <= nest_alpha <= 1.0:
         raise ValueError(f"nest_alpha must be in [0, 1], got {nest_alpha}")
+    if ejection_trials < 0:
+        raise ValueError("ejection_trials must be >= 0")
     choose = choose or contact_first
     current = list(placements)
     if not current:
@@ -363,15 +370,12 @@ def consolidate(
     ]
     area = [int(next(iter(fullvars[i].values())).sum()) for i in range(len(prerotated))]
     plate_shape = border.shape
-    dropped = 0
-    while True:
-        last = max(p.plate for p in current)
-        if last == 0:
-            break
-        keep = [p for p in current if p.plate != last]
-        movers = sorted(
-            (p for p in current if p.plate == last), key=lambda p: area[p.piece], reverse=True
-        )
+
+    def try_round(
+        keep: list[Placement], movers: list[Placement], last: int
+    ) -> list[Placement] | None:
+        # Rebuild from residents because removing one fused raft by subtraction
+        # could erase pixels shared with a neighbor.
         body_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
         full_nf_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
         full_all_g = [np.zeros(plate_shape, np.uint8) for _ in range(last)]
@@ -420,10 +424,7 @@ def consolidate(
                     plate_idx = idx
                     break
             if target is None:
-                # Round fails: keep the LAST COMMITTED state (earlier rounds'
-                # successes survive); this round's moves lived only in
-                # moved/scratch grids and are discarded.
-                return sorted(current, key=lambda p: p.piece), dropped
+                return None
             (row, col), angle, score = target
             body = prerotated[p.piece][angle]
             full = fullvars[p.piece][angle]
@@ -436,7 +437,26 @@ def consolidate(
                 full_nf_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
             full_all_g[plate_idx][row : row + full.shape[0], col : col + full.shape[1]] |= full
             moved.append(Placement(p.piece, plate_idx, row, col, angle, score))
-        current = sorted(keep + moved, key=lambda p: p.piece)
+        return sorted(keep + moved, key=lambda p: p.piece)
+
+    dropped = 0
+    while (last := max(p.plate for p in current)) > 0:
+        keep = [p for p in current if p.plate != last]
+        movers = sorted(
+            (p for p in current if p.plate == last), key=lambda p: area[p.piece], reverse=True
+        )
+        result = try_round(keep, movers, last)
+        if result is None and ejection_trials:
+            # Smaller residents are likelier to fit in the remaining gaps.
+            residents = sorted(keep, key=lambda p: (area[p.piece], p.piece))
+            for resident in residents[:ejection_trials]:
+                fixed = [p for p in keep if p.piece != resident.piece]
+                result = try_round(fixed, [*movers, resident], last)
+                if result is not None:
+                    break
+        if result is None:
+            break
+        current = result
         dropped += 1
     return sorted(current, key=lambda p: p.piece), dropped
 

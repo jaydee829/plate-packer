@@ -420,6 +420,19 @@ safety grid, and revisit `angle_cap` given safety_grid is on by default.
 - **Also:** `docs/configuration.md` is the single-source knob reference,
   enforced by tests/test_docs.py (every PackConfig field must appear).
 
+### ADR-019: Bounded single-piece ejection (2026-12-19)
+
+The Tome ablations all needed four plates. Direct consolidation cannot open
+a larger gap by moving a resident. After direct placement fails, try removing
+one resident, placing the last plate's pieces, then reinserting the resident
+on any earlier plate. Start with small residents because they need less space.
+Rebuild occupancy from fixed pieces for each attempt so shared raft pixels survive.
+Only commit complete rounds. Reuse the same angle, scoring and legality checks.
+
+The trial limit applies separately to each round and fine candidate. Default
+to zero because retries add unbudgeted fine-resolution work. A higher limit
+tries more residents independently. Deeper chains and Tome timing remain open.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

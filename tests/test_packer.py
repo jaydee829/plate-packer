@@ -901,6 +901,54 @@ def test_consolidate_moves_last_plate_singleton(choose):
         assert moved.contact > 0.0
 
 
+def test_eject_resident_into_other_plate_to_free_contiguous_space() -> None:
+    """Neither two-column gap fits the four-column piece until a resident moves."""
+    pieces = _blocks(6, 2, 8, 4)
+    layout = [_pl(0, 0, 0, 0), _pl(1, 0, 0, 6), _pl(2, 1, 0, 0), _pl(3, 2, 0, 0)]
+    border = np.zeros((10, 10), np.uint8)
+    assert consolidate(layout, pieces, None, border) == (layout, 0)
+    result, drops = consolidate(layout, pieces, None, border, ejection_trials=1)
+    assert drops == 1
+    assert [(p.piece, p.plate, p.col) for p in result] == [
+        (0, 0, 0),
+        (1, 1, 8),
+        (2, 1, 0),
+        (3, 0, 6),
+    ]
+
+
+def test_ejection_limit_bounds_independent_retries() -> None:
+    """Removing the smallest piece frees only three columns. The next frees four."""
+    layout = [
+        _pl(0, 0, 0, 0),
+        _pl(1, 0, 0, 6),
+        _pl(2, 1, 0, 0),
+        _pl(3, 1, 0, 7),
+        _pl(4, 2, 0, 0),
+    ]
+    pieces = _blocks(6, 2, 7, 1, 4)
+    border = np.zeros((10, 10), np.uint8)
+    assert consolidate(layout, pieces, None, border, ejection_trials=1) == (layout, 0)
+    out, drops = consolidate(layout, pieces, None, border, ejection_trials=2)
+    assert drops == 1
+    assert [(p.piece, p.plate, p.col) for p in out] == [
+        (0, 0, 0),
+        (1, 1, 8),
+        (2, 1, 0),
+        (3, 1, 7),
+        (4, 0, 6),
+    ]
+
+
+def test_failed_reinsertion_rolls_back_even_when_incoming_piece_fits() -> None:
+    """A blocked edge prevents the ejected piece from fitting back on the plate."""
+    layout = [_pl(0, 0, 0, 3), _pl(1, 1, 0, 0)]
+    border = np.zeros((10, 10), np.uint8)
+    border[:, -1] = 1
+    result = consolidate(layout.copy(), _blocks(4, 6), None, border, ejection_trials=1)
+    assert result == (layout, 0)
+
+
 def test_consolidate_all_or_nothing_aborts_round():
     """Two stragglers on plate 1; the 8-wide fits plate 0 (cols 20-27) but the
     6-wide then has only 2 columns left -> the whole round aborts and the

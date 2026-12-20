@@ -257,6 +257,15 @@ def test_consolidate_from_toml(tmp_path):
     assert load_config(cfg_file).consolidate is False
 
 
+def test_ejection_trials_are_opt_in_and_nonnegative(tmp_path: Path) -> None:
+    """Reject invalid trial limits before packing starts."""
+    assert PackConfig().ejection_trials == 0
+    path = tmp_path / "config.toml"
+    path.write_text("[packing]\nejection_trials = -1\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="ejection_trials"):
+        load_config(path)
+
+
 def test_restarts_default() -> None:
     assert PackConfig().restarts == 0
 

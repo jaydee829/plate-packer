@@ -303,6 +303,7 @@ def pack_command(
             edge_contact_weight=cfg.edge_contact_weight,
             nest_alpha=cfg.nest_alpha,
             consolidate=cfg.consolidate,
+            ejection_trials=cfg.ejection_trials,
             restarts=cfg.restarts,
             straggler_moves=cfg.straggler_moves,
             ordering=cfg.ordering,
