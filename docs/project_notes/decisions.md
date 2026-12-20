@@ -437,7 +437,13 @@ Only commit complete rounds. Reuse the same angle, scoring and legality checks.
 
 The trial limit applies separately to each round and fine candidate. Default
 to zero because retries add unbudgeted fine-resolution work. A higher limit
-tries more residents independently. Deeper chains and Tome timing remain open.
+tries more residents independently.
+
+**Amended 2026-12-20.** All 301 Tome retries failed before reinsertion
+and added 163 minutes. Only synthetic tests demonstrate successful
+reinsertion. Keep the option for future tests. If further representative
+jobs with nesting also show no reduction in plates, review whether to
+retire the feature before investing in deeper chains.
 
 ### ADR-020: Configurable Z bands for 2.5D nesting (2026-12-20)
 

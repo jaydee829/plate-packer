@@ -12,8 +12,9 @@ The CLI enables `nest_alpha`, `consolidate` and `straggler_moves` by default.
 Library callers opt in explicitly. Both the CLI and the library default
 `restarts` and `ejection_trials` to zero.
 
-Restarts and ejections are opt-in. Set `ejection_trials` to a nonnegative
-TOML integer. Floats and booleans are rejected to prevent accidental retries.
+Restarts and ejections are opt-in. Both counts require nonnegative TOML
+integers. Floats and booleans are rejected to prevent accidental retries.
+Each ejection trial rebuilds occupancy and repeats the placement search.
 On the 30-piece Tome benchmark (seed 0), 301 retries increased elapsed time
 from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 

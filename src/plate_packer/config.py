@@ -73,7 +73,7 @@ def load_config(path: Path | None = None) -> PackConfig:
         consolidate=bool(packing.get("consolidate", PackConfig.consolidate)),
         ejection_trials=packing.get("ejection_trials", PackConfig.ejection_trials),
         z_bands=packing.get("z_bands", PackConfig.z_bands),
-        restarts=int(packing.get("restarts", PackConfig.restarts)),
+        restarts=packing.get("restarts", PackConfig.restarts),
         straggler_moves=bool(packing.get("straggler_moves", PackConfig.straggler_moves)),
         ordering=str(packing.get("ordering", PackConfig.ordering)),
         support_aware=bool(packing.get("support_aware", PackConfig.support_aware)),
@@ -134,8 +134,8 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError(
             f"packing.ejection_trials must be a nonnegative integer, got {cfg.ejection_trials!r}"
         )
-    if cfg.restarts < 0:
-        raise ValueError("packing.restarts must be >= 0")
+    if type(cfg.restarts) is not int or cfg.restarts < 0:
+        raise ValueError(f"packing.restarts must be a nonnegative integer, got {cfg.restarts!r}")
     if cfg.ordering not in ("difficulty", "area"):
         raise ValueError('packing.ordering must be "difficulty" or "area"')
     if cfg.support_cut_cap_mm <= 0:

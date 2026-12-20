@@ -279,9 +279,10 @@ def test_restarts_from_toml(tmp_path):
     assert load_config(cfg_file).restarts == 2
 
 
-def test_restarts_negative_rejected(tmp_path):
+@pytest.mark.parametrize("invalid", ["-1", "true", "2.7"])
+def test_restarts_invalid_rejected(tmp_path: Path, invalid: str) -> None:
     cfg_file = tmp_path / "config.toml"
-    cfg_file.write_text("[packing]\nrestarts = -1\n", encoding="utf-8")
+    cfg_file.write_text(f"[packing]\nrestarts = {invalid}\n", encoding="utf-8")
     with pytest.raises(ValueError, match="restarts"):
         load_config(cfg_file)
 

@@ -467,7 +467,7 @@ def consolidate(
                     band_plates[idx] if bands is not None else None,
                     bands[p.piece] if bands is not None else None,
                 )
-                if target:
+                if target is not None:
                     plate_idx = idx
                     break
             if target is None or plate_idx is None:
@@ -507,6 +507,7 @@ def consolidate(
                     break
         if result is None:
             break
+        assert {p.plate for p in result} == set(range(last)), "noncontiguous consolidated plates"
         current = result
         dropped += 1
     return sorted(current, key=lambda p: p.piece), dropped
