@@ -37,9 +37,12 @@ from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 | `min_improvement` | float | `0.005` | >= 0 | Cumulative coarse-fitness gain that resets the stall marker; smaller values make the search more patient with slow progress. |
 | `patience` | int | `30` | >= 1 | Coarse evaluations without `min_improvement` gain before the search stalls. With `restarts > 0` the stall triggers a restart instead of stopping, so patience is per-epoch (ADR-018). |
 | `seed` | int | `0` | — | RNG seed for the ordering search. Deterministic per seed when the stall stop fires before the budget (see key_facts.md). |
-| `placement` | str | `"contact"` | `"contact"` or `"bottom_left"` | Placement heuristic: highest-contact anchor, or lowest-then-leftmost. |
+| `placement` | str | `"contact"` | `"contact"`, `"bottom_left"`, `"minimum_length"`, `"minimum_length_contact"` | Choose maximum contact, bottom-left, or the smallest right edge across legal anchors and rotations on the first feasible plate. The last mode breaks length ties by contact (including the nesting blend when enabled). Remaining ties favor the lowest row, then the leftmost column. |
 | `coarse_res_mm` | float | `0.4` | integer multiple of `working_res_mm`, >= it | Resolution of the coarse search raster. Coarse masks are conservative supersets, so coarse-legal implies fine-legal (ADR-012). |
 | `beam` | int | `5` | >= 1 | Number of best distinct orderings re-packed at fine resolution after the coarse search. |
+| `jostle_passes` | int | `0` | >= 0 | Maximum alternating repacks, starting from the right. Stops on a repeated order and direction. |
+| `partial_beam_width` | int | `0` | >= 0 | Maximum partial layouts kept at each insertion depth. Each branches on the next two unplaced pieces. |
+| `overlap_trials` | int | `0` | >= 0 | Maximum conflict repair moves on the final layout after inserting the entire last plate into earlier plates. Zero disables this pass. |
 | `angle_cap` | int | `12` | >= 1 | Maximum shape-aware rotation candidates per piece (ADR-012). |
 | `min_edge_frac` | float | `0.1` | in (0, 1] | Minimum fraction of a piece's outline an edge must span to nominate its angle (ADR-012). |
 | `safety_grid` | int | `16` | >= 0 | Uniform-rotation backstop unioned with the shape-aware angles; `0` disables (ADR-012). |
@@ -90,3 +93,55 @@ the mesh, angle and working resolution.
 |-----|------|---------|-------------|---------|
 | `footprints_dir` | path | `footprints` | — | Content-addressed footprint cache (shared with stl_curator, ADR-009). |
 | `output_dir` | path | `plates` | — | Where `plate_NN.stl` and `report.txt` land. |
+
+## Trying the search stages
+
+Start from an existing configuration and change one setting at a time.
+These options belong under `[packing]`.
+
+```toml
+placement = "minimum_length_contact"
+jostle_passes = 6
+partial_beam_width = 2
+overlap_trials = 8
+```
+
+1. **Placement.** Set only `placement` to compare a new rule under the
+   existing iterated local search (ILS). Both length rules optimize the
+   incoming piece's right edge on the first plate where it fits.
+2. **Jostle.** A positive pass limit replaces ILS with alternating repacks.
+   Each pass reads the previous layout from the opposite edge, starting with
+   the last plate. It tries to use the entire arrangement to choose the next
+   insertion order.
+3. **Partial beam.** Start with the best coarse order so far. Try either of
+   the next two unplaced pieces at each step. Retain partial layouts with
+   fewer plates, then less estimated waste to the left of the occupied
+   right edges. The estimate subtracts summed packing area and may be
+   negative with overlapping projections. An interrupted beam is discarded.
+4. **Overlap repair.** On the fine winner, try to close the last plate.
+   Place all its pieces at low-conflict positions on earlier plates, then
+   move conflicting pieces up to the trial limit. Border violations are
+   forbidden. If any collision remains, keep the original winner.
+
+A positive CLI budget is required for stages 2–4. Jostle and partial beam
+share that budget. When either is enabled the ILS settings `patience`,
+`min_improvement`, `restarts` and `straggler_moves` do not apply. Single
+ejections remain available during consolidation. Both stages can be used alone.
+The seed always receives fine refinement. Complete constructive candidates
+compete by plate count, then fitness. The existing `beam` limits fine
+refinement independently of the partial beam width.
+
+The time limit is checked between Jostle passes and between partial
+insertions. Fine refinement, consolidation and overlap repair can extend
+elapsed time beyond it. Overlap repair can also follow ordinary ILS.
+The initial insertion of all last-plate pieces does not consume repair moves.
+For a layout with P plates and L pieces on the last one, each insertion
+or repair move can scan every rotation on all P − 1 target plates. With
+T trials that means up to (L + T) × (P − 1) plate searches. Each rotation
+can require two correlations per height band for fused pieces, plus a
+border check. There is no wall-clock cutoff during this pass.
+On the 30-piece four-band Tome set, inserting the spill and attempting
+eight repairs took 98–99 seconds total (about 12 seconds per move including
+setup). Neither tested layout lost a plate. Runtime varies with the job.
+Use a small trial limit first. The report separates consolidation drops
+from overlap repair drops.

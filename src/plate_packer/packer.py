@@ -1,6 +1,7 @@
 """Greedy plate packing: FFT-correlation legality, pluggable placement, spillover."""
 
 from dataclasses import dataclass
+from functools import partial
 
 import cv2
 import numpy as np
@@ -22,7 +23,7 @@ class Placement:
     col: int
     angle: float  # degrees CCW
     # chosen anchor's placement score: raw contact pixels when nest_alpha == 0,
-    # the (1-a)*contact + a*nest blend when nest_alpha > 0, 0.0 under bottom_left
+    # the (1-a)*contact + a*nest blend when nest_alpha > 0, 0.0 for unscored modes
     contact: float = 0.0
 
 
@@ -51,7 +52,7 @@ def pack(
     fusion path: score = (1-a)*contact_norm + a*nest_norm, where nest counts
     a fused candidate's full-mask overlap with placed fused fulls (the legal
     shared area, ADR-015). 0.0 (default) keeps raw contact scoring; ignored
-    on the single-mask path and under bottom_left. Must be in [0, 1]: above 1
+    on the single-mask path and under bottom_left or minimum_length. Must be in [0, 1]: above 1
     the blended score can go negative on a legal anchor, colliding with
     contact_first's -1.0 illegal-anchor sentinel and silently returning an
     illegal (overlapping) anchor.
@@ -77,7 +78,7 @@ def pack(
         prerotated = [{a: rotate_mask(p, a)[0] for a in angles} for p in pieces]
     rings = (
         [{a: contact_ring(m) for a, m in variants.items()} for variants in prerotated]
-        if getattr(choose, "uses_contact", False)
+        if _chooser_flag(choose, "uses_contact")
         else None
     )
 
@@ -119,7 +120,7 @@ def pack(
             plates.append(empty.copy())
             plate_idx = len(plates) - 1
             target = _best_spot(plates[plate_idx], prerotated[i], piece_rings, choose, edge_weight)
-        if target is None:
+        if target is None or plate_idx is None:
             # Reachable only with validate=False (validate=True raises up front):
             # honor the documented contract instead of failing on the unpack.
             raise ValueError(f"piece {i} does not fit an empty plate at any rotation")
@@ -158,8 +159,7 @@ def _fits(plate, piece):
 
 
 def _best_spot(occupancy, variants, rings, choose, edge_weight=1.0):
-    """Best (anchor, angle, contact) across rotations: highest contact, then
-    lowest row/col; ties beyond that keep the earliest angle."""
+    """Rank anchors across rotations, retaining the first angle on exact ties."""
     best = None  # (sort_key, anchor, angle, score)
     for angle, mask in variants.items():
         if mask.shape[0] > occupancy.shape[0] or mask.shape[1] > occupancy.shape[1]:
@@ -174,7 +174,7 @@ def _best_spot(occupancy, variants, rings, choose, edge_weight=1.0):
         if anchor is None:
             continue
         score = float(contact[anchor])
-        key = (-score, anchor[0], anchor[1])
+        key = _placement_key(choose, anchor, score, mask.shape[1])
         if best is None or key < best[0]:
             best = (key, anchor, angle, score)
     if best is None:
@@ -251,7 +251,7 @@ def _best_spot_bounded(
         if anchor is None:
             continue
         score = float(score_map[anchor])
-        key = (-score, anchor[0], anchor[1])
+        key = _placement_key(choose, anchor, score, full.shape[1])
         if best is None or key < best[0]:
             best = (key, anchor, angle, score)
     if best is None:
@@ -446,7 +446,7 @@ def consolidate(
         for p in movers:
             rings = (
                 {a: contact_ring(m) for a, m in prerotated[p.piece].items()}
-                if getattr(choose, "uses_contact", False)
+                if _chooser_flag(choose, "uses_contact")
                 else None
             )
             target = plate_idx = None
@@ -565,7 +565,7 @@ def contact_first(legal: np.ndarray, contact: np.ndarray) -> tuple[int, int] | N
     return int(r), int(c)
 
 
-contact_first.uses_contact = True
+contact_first.uses_contact = True  # ty: ignore[missing-attribute]
 
 
 def _crop_to_content_bbox(binary: np.ndarray) -> tuple[np.ndarray, int, int]:
@@ -697,4 +697,50 @@ def bottom_left(legal: np.ndarray, contact: np.ndarray | None = None) -> tuple[i
     return int(r), int(c)
 
 
-CHOOSERS = {"contact": contact_first, "bottom_left": bottom_left}
+def minimum_length(legal: np.ndarray, contact: np.ndarray | None = None) -> tuple[int, int] | None:
+    """Pick the lowest row in the first feasible column for this rotation."""
+    feasible = legal.any(axis=0)
+    if not feasible.any():
+        return None
+    col = int(np.argmax(feasible))
+    return int(np.argmax(legal[:, col])), col
+
+
+def minimum_length_contact(legal: np.ndarray, contact: np.ndarray) -> tuple[int, int] | None:
+    """Maximize contact or nesting within the first feasible column."""
+    anchor = minimum_length(legal)
+    if anchor is None:
+        return None
+    col = anchor[1]
+    scores = np.where(legal[:, col], contact[:, col], -np.inf)
+    return int(np.argmax(scores)), col
+
+
+minimum_length_contact.uses_contact = True  # ty: ignore[missing-attribute]
+minimum_length.uses_length = True  # ty: ignore[missing-attribute]
+minimum_length_contact.uses_length = True  # ty: ignore[missing-attribute]
+
+
+def _chooser_flag(choose: object, name: str) -> bool:
+    # functools.wraps copies function attributes, but partial does not.
+    while isinstance(choose, partial):
+        choose = choose.func
+    return bool(getattr(choose, name, False))
+
+
+def _placement_key(
+    choose: object, anchor: tuple[int, int], score: float, width: int
+) -> tuple[int, float, int, int]:
+    row, col = anchor
+    # Within a rotation width is constant. Across rotations the full outline
+    # determines the right edge, even when the collision body is narrower.
+    length = col + width if _chooser_flag(choose, "uses_length") else 0
+    return length, -score, row, col
+
+
+CHOOSERS = {
+    "contact": contact_first,
+    "bottom_left": bottom_left,
+    "minimum_length": minimum_length,
+    "minimum_length_contact": minimum_length_contact,
+}

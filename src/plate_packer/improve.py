@@ -11,7 +11,9 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from plate_packer.angles import angle_candidates
+from plate_packer.jostle import jostle, jostle_pass
 from plate_packer.loading import conservative_downsample
+from plate_packer.overlap import minimize_overlap
 from plate_packer.packer import (
     Placement,
     _fits,
@@ -22,6 +24,7 @@ from plate_packer.packer import (
     seed_order,
 )
 from plate_packer.packer import consolidate as _consolidate
+from plate_packer.partial import partial_beam
 
 SHAKE_AFTER = 20
 SHAKE_MOVES = 4
@@ -39,6 +42,9 @@ class ImproveResult:
     beam: list = field(default_factory=list)  # (coarse_fit, fine_fit, n_plates) per survivor
     plates_dropped: int = 0  # by the consolidation pass, for the returned winner
     restarts_used: int = 0  # epoch restarts actually performed (< restarts if budget expired)
+    jostle_passes: int = 0
+    partial_orders: int = 0
+    overlap_drops: int = 0
 
 
 def plate_fills(placements, piece_px, usable_px) -> list[float]:
@@ -286,11 +292,19 @@ def improve(
     on_improve=None,
     ejection_trials: int = 0,
     band_fields: list[np.ndarray] | None = None,
+    jostle_passes: int = 0,
+    partial_beam_width: int = 0,
+    overlap_trials: int = 0,
 ):
     """Coarse-to-fine iterated local search over the greedy insertion order
     (ADR-012).
 
-    The ILS loop searches at a coarse (downsampled) raster resolution, which
+    Positive jostle_passes or partial_beam_width replaces the ILS loop.
+    Alternating repacks run first. The partial beam branches on the best
+    coarse ordering so far. Both share the coarse budget. overlap_trials
+    permits a final one-plate reduction attempt outside the budget.
+
+    The default ILS loop searches at a coarse (downsampled) raster resolution, which
     is cheap enough to explore many orderings; the best `beam` orderings found
     (plus the difficulty-seed baseline) are then repacked once each at full
     (fine) resolution, and the best-fitness fine pack is returned. Because
@@ -375,6 +389,13 @@ def improve(
     counts restarts actually performed (< restarts when the wall-clock budget
     expires first).
     """
+    for name, value in (
+        ("jostle_passes", jostle_passes),
+        ("partial_beam_width", partial_beam_width),
+        ("overlap_trials", overlap_trials),
+    ):
+        if type(value) is not int or value < 0:
+            raise ValueError(f"{name} must be a nonnegative integer")
     if ejection_trials < 0:
         raise ValueError("ejection_trials must be >= 0")
     if restarts < 0:
@@ -480,7 +501,63 @@ def improve(
     incumbent = epoch_order
     beam_list = _update_beam([], best_order, best_fit, beam)
 
-    while time.monotonic() - start < budget_s:
+    constructive = bool(jostle_passes or partial_beam_width)
+    passes_used = partial_orders = 0
+    # Direction matters: identical orders can build different layouts from
+    # opposite edges. Retain the actual coarse anchors for fine realization.
+    layouts: dict[tuple[bool, tuple[int, ...]], tuple[float, list[Placement]]] = {}
+    if constructive:
+        layouts[False, tuple(seed_ord)] = (best_fit, best)
+
+        def expired() -> bool:
+            return time.monotonic() - start >= budget_s
+
+        def consider(order: list[int], layout: list[Placement], reverse: bool) -> None:
+            nonlocal evaluations, improvements, best, best_fit, best_order
+            evaluations += 1
+            fit = falkenauer(plate_fills(layout, coarse_piece_px, coarse_usable))
+            layouts[reverse, tuple(order)] = (fit, layout)
+            last = max(p.plate for p in layout)
+            if (-last, fit) > (-max(p.plate for p in best), best_fit):
+                best, best_fit, best_order = layout, fit, order
+                improvements += 1
+                if on_improve is not None:
+                    on_improve(evaluations, last + 1, fit)
+
+        passes = jostle(
+            best,
+            coarse_plate_mask,
+            coarse_prerot,
+            passes=jostle_passes,
+            choose=choose,
+            boundary=coarse_bound,
+            bands=coarse_z,
+            edge_weight=edge_contact_weight,
+            nest_alpha=nest_alpha,
+        )
+        while passes_used < jostle_passes and not expired():
+            candidate_pass = next(passes, None)
+            if candidate_pass is None:
+                break
+            consider(*candidate_pass)
+            passes_used += 1
+        if partial_beam_width and not expired():
+            for sequence, layout in partial_beam(
+                best_order,
+                coarse_plate_mask,
+                coarse_prerot,
+                width=partial_beam_width,
+                choose=choose,
+                boundary=coarse_bound,
+                bands=coarse_z,
+                edge_weight=edge_contact_weight,
+                nest_alpha=nest_alpha,
+                expired=expired,
+            ):
+                consider(sequence, layout, False)
+                partial_orders += 1
+
+    while not constructive and time.monotonic() - start < budget_s:
         fills = plate_fills(epoch_best, coarse_piece_px, coarse_usable)
         candidate = perturb(incumbent, epoch_best, fills, rng, moves)
         result, fit = eval_coarse(candidate)
@@ -540,13 +617,30 @@ def improve(
         )
         return result, falkenauer(plate_fills(result, fine_piece_px, fine_usable))
 
-    def fine_candidates(order):
+    def fine_candidates(
+        order: list[int], reverse: bool = False, coarse_res: list[Placement] | None = None
+    ) -> list[tuple[list[Placement], float]]:
         # Two ways to realize an ordering at fine resolution: a fresh fine
         # re-pack (tighter positions when it doesn't spill), and the coarse
         # layout scaled up (can't lose plates to greedy myopia). Return both as
         # (placements, fine_fitness); the caller keeps whichever scores higher.
-        repack_res, repack_fit = fine_pack(order)
-        coarse_res, _ = eval_coarse(order)
+        if reverse:
+            repack_res = jostle_pass(
+                order,
+                empty_fine,
+                fine_prerot,
+                reverse=True,
+                choose=choose,
+                boundary=fine_bound,
+                bands=fine_z,
+                edge_weight=edge_contact_weight,
+                nest_alpha=nest_alpha,
+            )
+            repack_fit = falkenauer(plate_fills(repack_res, fine_piece_px, fine_usable))
+        else:
+            repack_res, repack_fit = fine_pack(order)
+        if coarse_res is None:
+            coarse_res, _ = eval_coarse(order)
         realized = _scale_placements(coarse_res, realize_scale)
         realized_fit = falkenauer(plate_fills(realized, fine_piece_px, fine_usable))
         return [(repack_res, repack_fit), (realized, realized_fit)]
@@ -577,27 +671,57 @@ def improve(
             out.append((res, fit, drops))
         return out
 
-    seed_post = _post(fine_candidates(seed_ord))
+    seed_post = _post(
+        fine_candidates(
+            seed_ord, coarse_res=layouts[False, tuple(seed_ord)][1] if constructive else None
+        )
+    )
     fitness_initial = seed_post[0][1]  # seed fine re-pack (consolidated): the baseline
 
-    # Knob off must preserve today's pure-fitness selection byte-for-byte;
-    # plate-count-first ranking exists only when consolidation is active.
-    key = (lambda c: (-(max(p.plate for p in c[0]) + 1), c[1])) if consolidate else (lambda c: c[1])
+    # Preserve legacy pure-fitness ranking when both options are off.
+    key = (
+        (lambda c: (-(max(p.plate for p in c[0]) + 1), c[1]))
+        if consolidate or constructive
+        else (lambda c: c[1])
+    )
 
     all_cands = list(seed_post)
     beam_out = []
-    for coarse_fit, order in beam_list:
+    if constructive:
+        survivors = sorted(
+            [
+                (fit, list(seq), reverse, layout)
+                for (reverse, seq), (fit, layout) in layouts.items()
+            ],
+            key=lambda entry: (max(p.plate for p in entry[3]), -entry[0]),
+        )[:beam]
+    else:
+        survivors = [(fit, order, False, None) for fit, order in beam_list]
+    for coarse_fit, order, reverse, coarse_layout in survivors:
         # The seed is pre-seeded into the beam, so reuse its already-computed
         # fine candidates instead of re-running a (minutes-long) fine pack.
-        if order == seed_ord:
+        if order == seed_ord and not reverse:
             cands = seed_post
         else:
-            cands = _post(fine_candidates(order))
+            cands = _post(fine_candidates(order, reverse, coarse_layout))
             all_cands.extend(cands)
         best_res, best_fit, _ = max(cands, key=key)
         beam_out.append((coarse_fit, best_fit, max(p.plate for p in best_res) + 1))
 
     placements, fitness_final, plates_dropped = max(all_cands, key=key)
+    overlap_drops = 0
+    if overlap_trials:
+        placements, overlap_drops = minimize_overlap(
+            placements,
+            fine_prerot,
+            fine_bound,
+            empty_fine,
+            trials=overlap_trials,
+            seed=seed,
+            bands=fine_z,
+        )
+        if overlap_drops:
+            fitness_final = falkenauer(plate_fills(placements, fine_piece_px, fine_usable))
     beam_out.sort(key=lambda t: -t[1])
 
     return ImproveResult(
@@ -609,4 +733,7 @@ def improve(
         beam_out,
         plates_dropped,
         restarts_used,
+        passes_used,
+        partial_orders,
+        overlap_drops,
     )
