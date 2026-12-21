@@ -3,7 +3,7 @@
 import argparse
 import json
 import math
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from time import perf_counter
 
@@ -22,6 +22,7 @@ from plate_packer.diagnostics import (
     validate_layout,
 )
 from plate_packer.export import read_stl_triangles
+from plate_packer.feedback import repair
 from plate_packer.footprint import DETECTOR_VERSION
 from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
 from plate_packer.improve import _prerotate_paired, _scale_placements
@@ -94,6 +95,12 @@ def main() -> None:
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--plates", type=int, default=3)
     parser.add_argument(
+        "--feedback-steps",
+        type=int,
+        default=0,
+        help="Compare adaptive and fixed penalties instead of probing bands",
+    )
+    parser.add_argument(
         "--trials",
         type=int,
         default=12,
@@ -136,6 +143,30 @@ def main() -> None:
 
     print("Validated baseline")
     save()
+    if args.feedback_steps:
+        if args.feedback_steps < 0 or max(p.plate for p in baseline) != args.plates:
+            parser.error("repair requires a positive budget and one overflow plate")
+        if any(p.row % factor or p.col % factor for p in baseline):
+            parser.error("repair requires coarse-aligned placements")
+        initial = [replace(p, row=p.row // factor, col=p.col // factor) for p in baseline]
+        for enabled in (True, False):
+            label = "adaptive" if enabled else "fixed"
+            layout, history = repair(
+                coarse, initial, count, steps=args.feedback_steps, seed=cfg.seed, feedback=enabled
+            )
+            final = _scale_placements(layout, factor)
+            validate_layout(fine, final, (1 << count) - 1)
+            sizes = np.bincount([p.plate for p in final]).tolist()
+            print(label, sizes, history[-1], min(history, key=lambda x: sum(x["overlap"])))
+            result[label] = dict(
+                sizes=sizes,
+                history=history,
+                layout=[asdict(p) for p in final],
+                seed=cfg.seed,
+                steps=args.feedback_steps,
+            )
+            save()
+        return
     rng = np.random.default_rng(cfg.seed)
     for k in range(count):
         bit = 1 << k

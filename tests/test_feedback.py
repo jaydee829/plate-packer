@@ -1,0 +1,54 @@
+"""Check that band feedback repairs never promote a relaxed placement."""
+
+import numpy as np
+
+from plate_packer.diagnostics import Geometry, validate_layout
+from plate_packer.feedback import conflicts, repair
+from plate_packer.packer import Placement
+
+
+def _job(width: int) -> tuple[Geometry, list[Placement]]:
+    # The first slot clears only the lowest band.
+    a = np.array([[2, 3]], np.uint8)
+    b = np.array([[3]], np.uint8)
+    masks = [{0.0: np.ones_like(m)} for m in (a, b)]
+    g = Geometry(masks, masks, [{0.0: a}, {0.0: b}], np.zeros((1, width), np.uint8))
+    return g, [Placement(i, i, 0, 0, 0.0) for i in range(2)]
+
+
+def test_unavoidable_upper_conflict_keeps_incumbent() -> None:
+    g, ps = _job(2)
+    assert conflicts(g, [ps[0], Placement(1, 0, 0, 0, 0.0)], 2) == {(0, 1, 2): 1}
+    result, history = repair(g, ps, 2, steps=4, seed=0)
+    assert result == ps
+    assert history[0]["overlap"] == [0, 1]
+
+
+def test_feedback_moves_resident_to_clear_upper_band() -> None:
+    g, ps = _job(3)
+    # At column zero the lower band is clear but the upper one collides.
+    # Shifting the resident right separates them without moving the newcomer.
+    g.full[1] = {0.0: np.array([[1, 1]], np.uint8)}
+    g.bodies = g.full
+    g.fields[0] = {0.0: np.array([[4, 3]], np.uint8)}
+    g.fields[1] = {0.0: np.array([[1, 2]], np.uint8)}
+    result, _ = repair(g, ps, 3, steps=8, seed=0)
+    assert [p.plate for p in result] == [0, 0]
+    validate_layout(g, result, 7)
+
+
+def test_raft_pixels_do_not_trigger_feedback() -> None:
+    g, _ = _job(2)
+    g.bodies = [{0.0: np.array([[0, 1]], np.uint8)}, {0.0: np.zeros((1, 1), np.uint8)}]
+    assert not conflicts(g, [Placement(i, 0, 0, 0, 0.0) for i in range(2)], 2)
+
+
+def test_repeated_conflict_changes_preferred_anchor_only_with_feedback() -> None:
+    g, ps = _job(2)
+    g.fields[0][0.0][0, 1] = 1
+    # The left slot costs one upper pixel and the right costs two weighted
+    # lower pixels. Repeated upper collisions should reverse that preference.
+    for adaptive in (True, False):
+        result, history = repair(g, ps, 2, steps=2, seed=0, feedback=adaptive)
+        assert history[-1]["overlap"] == ([1, 0] if adaptive else [0, 1])
+        assert result == ps
