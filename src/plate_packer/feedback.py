@@ -187,6 +187,8 @@ def _joint_move(
     cost = ac[:, None] + bc + mutual[ay[:, None] - by + 2 * radius, ax[:, None] - bx + 2 * radius]
     az = (ay == 0) & (ax == 0)
     bz = (by == 0) & (bx == 0)
+    if not az.any() or not bz.any():
+        return None
     current = cost[az, bz].item()
     cost[az, :] = np.inf
     cost[:, bz] = np.inf

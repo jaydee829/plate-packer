@@ -112,6 +112,8 @@ def test_joint_translation_unjams_two_overlapping_dominoes() -> None:
     validate_layout(g, list(result), 1)
     g.border[0, 0] = 1
     assert _joint_move(g, ps, ps[0], ps[1], 1, Counter(), radius=1) is None
+    g.border[0, 1] = 1
+    assert _joint_move(g, ps, ps[0], ps[1], 1, Counter(), radius=1) is None
 
 
 def test_joint_move_respects_asymmetric_bands_and_fixed_neighbor() -> None:
@@ -138,10 +140,26 @@ def test_joint_move_respects_asymmetric_bands_and_fixed_neighbor() -> None:
 
 def test_joint_repair_charges_two_moves_and_preserves_infeasible_baseline() -> None:
     g, ps = _job(2)
+    # Eight stalled moves trigger the pair attempt. Charging two leaves
+    # exactly one ordinary move before the eleven-move limit.
     result, history = repair(g, ps, 2, steps=11, seed=0, joint=True)
     assert result == ps
     assert history[-1]["step"] == 11
     assert sum("joint" in h for h in history) == 1
+
+
+def test_joint_repair_escapes_a_single_move_minimum() -> None:
+    fields = [{0.0: np.array([v], np.uint8)} for v in ([1, 2, 1], [2, 3, 2])]
+    masks = [{0.0: np.ones((1, 3), np.uint8)} for _ in fields]
+    g = Geometry(masks, masks, fields, np.zeros((1, 5), np.uint8))
+    ps = [Placement(i, i, 0, 1, 0.0) for i in range(2)]
+    # At matching columns only the upper center overlaps. Shifting one
+    # piece by one adds a lower collision. Opposite shifts clear both.
+    assert repair(g, ps, 2, steps=20, seed=0)[0] == ps
+    result, history = repair(g, ps, 2, steps=20, seed=0, joint=True)
+    assert any(h.get("joint", {}).get("accepted") for h in history)
+    assert sorted((p.plate, p.col) for p in result) == [(0, 0), (0, 2)]
+    validate_layout(g, result, 3)
 
 
 def test_local_cost_matches_direct_pair_counts_for_fused_and_strict_neighbors() -> None:
