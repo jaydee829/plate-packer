@@ -500,3 +500,11 @@ four partial plans per set. Recheck geometry at fine resolution under ADR-020
 and rebuild occupancy for each reinsertion order under ADR-019. Bound the
 number of distinct groups separately from single ejections. Default to zero
 because these extra searches run outside the coarse budget.
+
+**Amended 2026-12-21.** When only one of two residents fits back, reuse
+the other's legal anchor on the emptied final plate. Prefer a full drop
+in either order or a later group. Otherwise accept only strict improvements
+in plate count, final piece count, final summed packing area, then fitness.
+Use this same ordering across fine candidates when group trials are enabled.
+These quantities depend only on piece assignments, so strict improvements
+cannot cycle. Recompute fitness even if the plate count stays unchanged.

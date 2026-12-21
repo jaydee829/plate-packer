@@ -16,6 +16,7 @@ from plate_packer.packer import (
     Placement,
     _fits,
     contact_first,
+    group_rank,
     pack,
     rotate_bands,
     rotate_mask,
@@ -356,7 +357,9 @@ def improve(
 
     consolidate=True runs the last-plate consolidation pass (ADR-017) on
     every fine candidate and selects the winner by plate count first,
-    fitness second; plates_dropped reports the winner's drops. Off (default)
+    then fitness. With group trials, fewer pieces and lower summed area
+    on the final plate take precedence over fitness at equal plate counts.
+    plates_dropped reports the winner's drops. Off (default)
     preserves pure fitness selection. With consolidation enabled, ejection_trials
     bounds single-resident retries per round for each fine candidate.
     group_trials then limits joint blocker sets tried per failed round.
@@ -577,7 +580,7 @@ def improve(
                     ejection_trials=ejection_trials,
                     bands=fine_z,
                 )
-                if drops:
+                if drops or group_trials:
                     fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))
             out.append((res, fit, drops))
         return out
@@ -587,7 +590,13 @@ def improve(
 
     # Knob off must preserve today's pure-fitness selection byte-for-byte;
     # plate-count-first ranking exists only when consolidation is active.
-    key = (lambda c: (-(max(p.plate for p in c[0]) + 1), c[1])) if consolidate else (lambda c: c[1])
+    def key(candidate: tuple[list[Placement], float, int]) -> tuple[int | float, ...]:
+        res, fit, _ = candidate
+        if not consolidate:
+            return (fit,)
+        if group_trials:
+            return group_rank(res, fine_piece_px)
+        return -(max(p.plate for p in res) + 1), fit
 
     all_cands = list(seed_post)
     beam_out = []

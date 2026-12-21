@@ -362,6 +362,19 @@ def _pack_bounded(
     return sorted(placements, key=lambda p: p.piece)
 
 
+def group_rank(placements: list[Placement], piece_px: list[int]) -> tuple[int, int, int, int]:
+    """Rank complete group layouts by plates, last-plate load, then fitness."""
+    last = max(p.plate for p in placements)
+    totals = [0] * (last + 1)
+    count = 0
+    for p in placements:
+        totals[p.plate] += piece_px[p.piece]
+        count += int(p.plate == last)
+    # At equal plate count and usable area the Falkenauer denominator is
+    # constant. Integer numerators avoid rounding ties triggering another round.
+    return -last, -count, -totals[last], sum(t * t for t in totals)
+
+
 def consolidate(
     placements,
     prerotated,
@@ -378,8 +391,9 @@ def consolidate(
     """Last-plate consolidation post-pass (ADR-017). Repeatedly try to move
     every piece of the last plate onto earlier plates using the same legality
     as packing. Direct and reinsertion moves use _best_spot_bounded.
-    Commit a round only if all pieces relocate, then repeat on the
-    new last plate. Returns (placements sorted by piece, plates dropped).
+    Group trials may leave one displaced resident on the last plate if
+    group_rank strictly improves. Returns (placements sorted by piece,
+    plates dropped). Partial improvements do not count as drops.
 
     Never worsens: output is the input piece set on <= the input plate count,
     every move re-verified by the packing legality maps. After direct placement
@@ -392,8 +406,7 @@ def consolidate(
     exists for layouts with slack, e.g. improve()'s realized-coarse
     candidates. boundary=None treats every piece as non-fused (full = body),
     reproducing single-mask legality. Precondition: placements' plate indices
-    must be contiguous from 0, as pack()/improve() produce; dropped counts
-    successful rounds (each round removes exactly one plate index)."""
+    must be contiguous from 0, as pack()/improve() produce."""
     if not 0.0 <= nest_alpha <= 1.0:
         raise ValueError(f"nest_alpha must be in [0, 1], got {nest_alpha}")
     if type(group_trials) is not int or group_trials < 0:
@@ -411,6 +424,8 @@ def consolidate(
     ]
     area = [int(next(iter(fullvars[i].values())).sum()) for i in range(len(prerotated))]
     plate_shape = border.shape
+    if group_trials:
+        piece_px = [int(v.get(0.0, next(iter(v.values()))).sum()) for v in prerotated]
 
     def try_round(
         keep: list[Placement], movers: list[Placement], last: int, *, check_plan: bool = False
@@ -497,6 +512,16 @@ def consolidate(
                     plate_idx = idx
                     break
             if target is None or plate_idx is None:
+                if (
+                    check_plan
+                    and len(movers) == 2
+                    and len(moved) == 1
+                    and {q.plate for q in keep + moved} == set(range(last))
+                ):
+                    # All plates have the same border. The resident's original
+                    # pose is legal by itself on the now empty last plate.
+                    remainder = Placement(p.piece, last, p.row, p.col, p.angle)
+                    return sorted([*keep, *moved, remainder], key=lambda q: q.piece)
                 return None
             (row, col), angle, score = target
             body = prerotated[p.piece][angle]
@@ -537,14 +562,27 @@ def consolidate(
         if result is None and group_trials:
             from plate_packer.groups import group_plans
 
+            best_rank = group_rank(current, piece_px)
+            partial = None
             for fixed, displaced in group_plans(
                 keep, movers, last, border, fullvars, prerotated, fused, bands, area, group_trials
             ):
-                result = try_round(fixed, displaced, last, check_plan=True)
-                if result is None and len(displaced) == 2:
-                    result = try_round(fixed, displaced[::-1], last, check_plan=True)
+                orders = (displaced, displaced[::-1]) if len(displaced) == 2 else (displaced,)
+                for order in orders:
+                    trial = try_round(fixed, order, last, check_plan=True)
+                    if trial is None:
+                        continue
+                    if all(p.plate < last for p in trial):
+                        result = trial
+                        break
+                    rank = group_rank(trial, piece_px)
+                    if rank > best_rank:
+                        best_rank, partial = rank, trial
                 if result is not None:
                     break
+            if result is None and partial is not None:
+                current = partial
+                continue
         if result is None:
             break
         current = result

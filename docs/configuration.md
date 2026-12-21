@@ -105,7 +105,16 @@ moving at most two earlier residents, possibly on different plates. The
 search prefers fewer residents, smaller total projected area and then a
 smaller largest resident. It checks the proposed positions at full working
 resolution and tries both orders for a pair before giving up on that group.
-Only complete layouts that remove a plate are committed.
+If just one of the two residents fits back, the other can take its original
+position on the emptied last plate. The packer prefers a plate removal over
+any partial improvement. Otherwise it keeps the best strict improvement and
+retries consolidation, with a fresh group limit for each round.
+
+With group trials enabled, the packer ranks complete layouts by fewer plates,
+then fewer pieces on the last plate, then smaller summed projected packing
+area on that plate, then higher fitness. As with fitness, the area sum can
+include overlapping projections. A smaller remainder can win with lower
+fitness. The drops count only includes plates that actually disappeared.
 
 This is a bounded heuristic. Coarse pooling and sampling can miss legal
 positions. Each group gets one joint placement and greedy reinsertion.

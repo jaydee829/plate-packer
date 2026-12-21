@@ -31,13 +31,16 @@ def test_cross_plate_group() -> None:
     assert all(after[i].col == 6 for i in (6, 7))
 
 
-def test_no_space_for_displaced_pair_rolls_back() -> None:
+def test_failed_pair_rolls_back_but_later_pair_can_improve() -> None:
     pieces = blocks(6, 2, 6, 2, 4, 4)
     before = layout((0, 0), (0, 6), (1, 0), (1, 6), (2, 0), (2, 4))
-    assert consolidate(before, pieces, None, np.zeros((10, 10), np.uint8), group_trials=5) == (
-        before,
-        0,
-    )
+    border = np.zeros((10, 10), np.uint8)
+    # The two smallest blockers open exactly enough space for both arrivals.
+    assert consolidate(before, pieces, None, border, group_trials=1) == (before, 0)
+    after, drops = consolidate(before, pieces, None, border, group_trials=5)
+    assert drops == 0
+    assert sum(p.plate == 2 for p in after) == 1
+    assert sorted(p.piece for p in after) == list(range(6))
 
 
 @pytest.mark.parametrize("value", ["-1", "true", "1.5"])
@@ -139,3 +142,55 @@ def test_pair_reinsertion_with_fused_and_strict_high_bands() -> None:
         before, body, pieces, np.zeros((10, 10), np.uint8), group_trials=1, bands=bands
     )
     assert drops == 1 and {after[i].plate for i in (1, 3)} == {2, 3}
+
+
+@pytest.mark.parametrize("banded", [False, True])
+def test_one_resident_returns_and_smaller_one_moves_to_last_plate(banded: bool) -> None:
+    # The only remaining gap is three columns. Trying the two-column resident
+    # first leaves a larger remainder, so both orders matter even on a partial.
+    pieces = blocks(6, 2, 5, 3, 7, 4, 5)
+    before = layout((0, 0), (0, 6), (1, 0), (1, 5), (2, 0), (3, 0), (3, 4))
+    border = np.zeros((10, 10), np.uint8)
+    kw = pieces if banded else None
+    assert consolidate(before, pieces, None, border, bands=kw) == (before, 0)
+    after, drops = consolidate(before, pieces, None, border, bands=kw, group_trials=1)
+    assert drops == 0
+    assert [p.piece for p in after if p.plate == 3] == [1]
+    assert after[3].plate == 2
+    assert sorted(p.piece for p in after) == list(range(7))
+    for plate in range(4):
+        cells = np.zeros_like(border)
+        for p in after:
+            if p.plate == plate:
+                mask = pieces[p.piece][p.angle]
+                cells[:, p.col : p.col + mask.shape[1]] += mask
+        assert np.max(cells) == 1
+    assert consolidate(after, pieces, None, border, bands=kw, group_trials=1) == (after, 0)
+
+
+def test_partial_winner_beats_higher_fitness_and_reports_new_score(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import plate_packer.improve as search
+
+    # Two equally valid fine candidates, one leaves fewer pieces but more area.
+    pieces = [p[0.0] for p in blocks(4, 2, 2, 1, 1)]
+    first = layout((0, 0), (0, 4), (0, 6), (1, 0), (1, 1))
+    second = layout((1, 0), (0, 0), (0, 2), (0, 4), (0, 5))
+    results = iter([first, second])
+
+    def fake(*args: object, **kwargs: object) -> tuple[list[Placement], int]:
+        return next(results), 0
+
+    monkeypatch.setattr(search, "_consolidate", fake)
+    res = search.improve(
+        pieces,
+        (10, 10),
+        budget_s=0,
+        coarse_res_mm=0.1,
+        angle_cap=1,
+        consolidate=True,
+        group_trials=1,
+    )
+    assert res.placements == second
+    assert res.fitness_final == pytest.approx((0.6**2 + 0.4**2) / 2)
