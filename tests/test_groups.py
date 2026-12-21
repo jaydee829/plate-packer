@@ -288,3 +288,24 @@ def test_arrangements_vary_both_movers_without_spending_group_limit(
     assert len(set(positions)) == len(positions) == 4
     assert positions[0] == (0, 0)
     assert all(c > 0 for c in positions[1])
+
+
+def test_rotated_arrival_frees_a_gap_on_an_offset_coarse_grid() -> None:
+    """An off-grid vertical resident can return only beside the rotated arrival."""
+    border = np.ones((18, 256), np.uint8)
+    border[4:14, 12:22] = 0
+    upright = np.ones((10, 4), np.uint8)
+    horizontal = np.ones((4, 10), np.uint8)
+    pieces = [{0.0: upright}, {0.0: horizontal, 90.0: upright}]
+    before = [Placement(0, 0, 4, 15, 0.0), Placement(1, 1, 4, 12, 0.0)]
+    # A two-pixel pooling stride rounds the resident out to six columns.
+    # The horizontal pose has lower coarse overlap but splits the space.
+    assert consolidate(before, pieces, None, border) == (before, 0)
+    after, drops = consolidate(before, pieces, None, border, group_trials=1, bands=pieces)
+    assert drops == 1 and after[1].angle == 90.0
+    occupied = border.copy()
+    for p in after:
+        assert p.plate == 0 and p.row == 4
+        mask = pieces[p.piece][p.angle]
+        occupied[p.row : p.row + mask.shape[0], p.col : p.col + mask.shape[1]] += mask
+    assert np.max(occupied) == 1

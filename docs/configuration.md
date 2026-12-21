@@ -124,6 +124,9 @@ This is a bounded heuristic. Coarse pooling and sampling can miss legal
 positions. Reinsertion is greedy. The limit counts distinct groups sent to
 reinsertion, including failed attempts. With three groups of two residents,
 one round can run up to 24 reinsertion attempts outside the search budget.
+The limit resets after each improvement. There is no wall-clock cap on
+consolidation. In the four-band Tome replay, testing five more arrangements
+added about six minutes of reinsertion work without changing the layout.
 Failure does not rule out a smaller packing.
 
 The 30-piece Tome replay found two groups that made room for the final

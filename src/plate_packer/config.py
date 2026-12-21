@@ -30,7 +30,7 @@ class PackConfig:
     edge_contact_weight: float = 1.0
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
-    group_trials: int = 0
+    group_trials: int = 0  # Caps groups per round. The coarse time budget excludes retries.
     ejection_trials: int = 0  # Each retry adds fine packing work outside the search budget.
     z_bands: int = 1
     restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
