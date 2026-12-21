@@ -12,6 +12,12 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-21 - Incomplete insertion orders in partial search
+- A duplicate index in a supplied order could leave a piece out of the
+  returned result. Validate the permutation before expansion. A regression
+  test covers the malformed order. The CLI also distinguishes budget expiry
+  from successful beam completion and retains the complete seed layout.
+
 ### 2026-12-20 - Banded export could hide collisions in the merged XY shadow
 - Two exported boxes occupying the same coordinates passed the XY subset
   check. Rebuild each part's bands directly from the exported vertices,

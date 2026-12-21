@@ -772,5 +772,21 @@ def test_layered_cli_runs_and_verifies(tmp_path: Path, monkeypatch: pytest.Monke
     result = runner.invoke(app, ["pack", str(src), "--budget", "15"])
     assert result.exit_code == 0, result.output
     report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
-    assert "Jostle" in report and "partial beam" in report and "overlap" in report
+    assert "Jostle passes 2/2" in report
+    assert "partial beam completed orders 2" in report
+    assert "overlap repair: 0 plates dropped" in report
     assert "exported Z bands: ok" in result.output
+
+
+def test_partial_timeout_explains_seed_fallback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _setup(tmp_path, monkeypatch)
+    with (tmp_path / "config.toml").open("a") as f:
+        f.write("partial_beam_width=2\nangle_cap=1\nsafety_grid=0\n")
+    monkeypatch.setattr("plate_packer.improve.partial_beam", lambda *args, **kwargs: [])
+    result = runner.invoke(app, ["pack", str(src), "--budget", "1"])
+    assert result.exit_code == 0
+    report = (tmp_path / "plates" / "report.txt").read_text()
+    assert "partial beam budget expired" in report
+    assert "2 pieces -> 1 plate" in report

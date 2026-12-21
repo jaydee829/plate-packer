@@ -12,6 +12,38 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #21](https://github.com/jaydee829/plate-packer/pull/21) Constructive search on Tome
+
+All runs needed four plates. The previous contact baseline still has the
+smallest last plate. Tested the same 30 files with seed 0, four bands,
+support-aware packing, 1 mm spacing, 0.1/0.4 mm fine/coarse resolution,
+fine beam 5, patience 30, 2700 s coarse limit and consolidation on.
+Restarts and ejections were off. A and B used ILS with straggler moves.
+C through E used six alternating passes instead of ILS. E added partial
+beam width 2 and eight overlap moves. These are single-seed comparisons.
+
+| Run | Placement and search | Complete coarse evaluations | Fitness | Last plate pieces | Projected area on last plate | Elapsed |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Prior | Contact, ILS | 90 | 0.3220 | 2 | 13.6% | 1h 35m 59s |
+| A | Minimum length, ILS | 40 | 0.3177 | 4 | 14.9% | 43m 01s |
+| B | Length with contact ties, ILS | 31 | 0.3141 | 5 | 16.6% | 32m 35s |
+| C | Minimum length, Jostle | 7 | 0.3022 | 5 | 20.8% | 39m 16s |
+| D | Length with contact ties, Jostle | 7 | 0.3141 | 5 | 16.6% | 1h 01m 50s |
+| E | D plus partial beam and repair | 9 | 0.3141 | 5 | 16.6% | 1h 06m 36s |
+
+- B, D and E produced identical placements and transforms. E completed two
+  partial beam orders. The winning layout was unchanged after 99.4 s of
+  overlap repair. A separate eight-move repair on the saved prior winner
+  took 98.2 s and reproduced all four original STL hashes.
+- A through E include input preparation, search, STL record generation
+  and both verification stages. The prior time predates independent
+  Z verification. Different evaluation counts and machine load limit
+  timing comparisons. Summed projected areas can include overlap.
+- Local folders `benchmark-layer-A` through `benchmark-layer-F` contain
+  configurations, logs and transforms. F is the repair-only replay.
+  Streamed binary STL records in memory due to limited disk space.
+  All 24 plates passed the XY and independent Z-band checks.
+
 ### 2026-12-21 - [PR #19](https://github.com/jaydee829/plate-packer/pull/19) Tome with four Z bands and single-resident ejections
 
 At 120122e after [#17](https://github.com/jaydee829/plate-packer/pull/17)

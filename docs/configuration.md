@@ -134,5 +134,10 @@ The time limit is checked between Jostle passes and between partial
 insertions. Fine refinement, consolidation and overlap repair can extend
 elapsed time beyond it. Overlap repair can also follow ordinary ILS.
 The initial insertion of all last-plate pieces does not consume repair moves.
+For a layout with P plates and L pieces on the last one, each insertion
+or repair move can scan every rotation on all P − 1 target plates. With
+T trials that means up to (L + T) × (P − 1) plate searches. Each rotation
+can require two correlations per height band for fused pieces, plus a
+border check. There is no wall-clock cutoff during this pass.
 Use a small trial limit first. The report separates consolidation drops
 from overlap repair drops.

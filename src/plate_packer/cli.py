@@ -407,6 +407,8 @@ def pack_command(
                 f"\nJostle passes {res_improve.jostle_passes}/{cfg.jostle_passes}, "
                 f"partial beam completed orders {res_improve.partial_orders}"
             )
+            if cfg.partial_beam_width and not res_improve.partial_orders:
+                improve_line += " (partial beam budget expired, using completed candidates)"
         if cfg.overlap_trials:
             improve_line += (
                 f"\noverlap repair: {res_improve.overlap_drops} plates dropped "
