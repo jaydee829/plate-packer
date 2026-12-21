@@ -156,6 +156,26 @@ def _translations(
     return costs
 
 
+def _orientations(g: Geometry, p: Placement) -> list[Placement]:
+    """Center the adjacent circular angle variants on the current full canvas."""
+    variants = g.full[p.piece]
+    angles = sorted(variants)
+    index = angles.index(p.angle)
+    h, w = variants[p.angle].shape
+    poses = [p]
+    for step in (-1, 1):
+        angle = angles[(index + step) % len(angles)]
+        if angle == p.angle or angle == poses[-1].angle:
+            continue
+        hh, ww = variants[angle].shape
+        poses.append(
+            replace(
+                p, angle=angle, row=p.row + round((h - hh) / 2), col=p.col + round((w - ww) / 2)
+            )
+        )
+    return poses
+
+
 def _joint_move(
     g: Geometry,
     layout: list[Placement],
@@ -164,41 +184,58 @@ def _joint_move(
     count: int,
     penalties: Counter[Key],
     radius: int = 12,
+    rotate: bool = False,
 ) -> tuple[Placement, Placement] | None:
     """Find a strict improvement moving both pieces on their current plate."""
     others = [p for p in layout if p.piece not in (a.piece, b.piece)]
 
-    def options(p: Placement) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        costs = _translations(g, p, others, count, penalties, radius)
-        full = g.full[p.piece][p.angle]
-        h, w = full.shape
-        y, x = np.indices(costs.shape) - radius
-        r, c = p.row + y, p.col + x
-        valid = (r >= 0) & (c >= 0) & (r + h <= len(g.border)) & (c + w <= g.border.shape[1])
-        if g.border.any():
-            valid[valid] = legal_placement_map(g.border, full)[r[valid], c[valid]]
-        return y[valid], x[valid], costs[valid]
+    y, x = np.indices((2 * radius + 1, 2 * radius + 1)) - radius
 
-    ay, ax, ac = options(a)
-    by, bx, bc = options(b)
-    # Relative displacement alone determines mutual overlap. One correlation
-    # per active band covers all combinations of the two translation windows.
-    mutual = _translations(g, a, [b], count, penalties, 2 * radius)
-    cost = ac[:, None] + bc + mutual[ay[:, None] - by + 2 * radius, ax[:, None] - bx + 2 * radius]
-    az = (ay == 0) & (ax == 0)
-    bz = (by == 0) & (bx == 0)
-    if not az.any() or not bz.any():
-        return None
-    current = cost[az, bz].item()
-    cost[az, :] = np.inf
-    cost[:, bz] = np.inf
-    u, v = np.unravel_index(cost.argmin(), cost.shape)
-    if cost[u, v] >= current:
-        return None
-    return (
-        replace(a, row=a.row + int(ay[u]), col=a.col + int(ax[u]), contact=0.0),
-        replace(b, row=b.row + int(by[v]), col=b.col + int(bx[v]), contact=0.0),
-    )
+    def options(original: Placement) -> list[tuple[Placement, np.ndarray, np.ndarray, np.ndarray]]:
+        result = []
+        for p in _orientations(g, original) if rotate else [original]:
+            full = g.full[p.piece][p.angle]
+            h, w = full.shape
+            r, c = p.row + y, p.col + x
+            valid = (r >= 0) & (c >= 0) & (r + h <= len(g.border)) & (c + w <= g.border.shape[1])
+            if valid.any() and g.border.any():
+                valid[valid] = legal_placement_map(g.border, full)[r[valid], c[valid]]
+            if p.angle == original.angle and not valid[radius, radius]:
+                return []
+            if valid.any():
+                costs = _translations(g, p, others, count, penalties, radius)
+                result.append((p, y[valid], x[valid], costs[valid]))
+        return result
+
+    best = None
+    minimum = float("inf")
+    b_options = options(b)
+    for pa, ay, ax, ac in options(a):
+        for pb, by, bx, bc in b_options:
+            # Only relative displacement determines mutual cost for a fixed
+            # angle pair. The original orientations are always scored first.
+            mutual = _translations(g, pa, [pb], count, penalties, 2 * radius)
+            cost = (
+                ac[:, None]
+                + bc
+                + mutual[ay[:, None] - by + 2 * radius, ax[:, None] - bx + 2 * radius]
+            )
+            az = (ay == 0) & (ax == 0) & (pa.angle == a.angle)
+            bz = (by == 0) & (bx == 0) & (pb.angle == b.angle)
+            if az.any() and bz.any():
+                minimum = cost[az, bz].item()
+            cost[az, :] = np.inf
+            cost[:, bz] = np.inf
+            u, v = np.unravel_index(cost.argmin(), cost.shape)
+            if cost[u, v] < minimum:
+                minimum = float(cost[u, v])
+                best = (
+                    replace(pa, row=pa.row + int(ay[u]), col=pa.col + int(ax[u]), contact=0.0),
+                    replace(pb, row=pb.row + int(by[v]), col=pb.col + int(bx[v]), contact=0.0),
+                )
+                if minimum == 0:
+                    return best
+    return best
 
 
 def repair(
@@ -211,6 +248,7 @@ def repair(
     feedback: bool = True,
     reverse: bool = False,
     joint: bool = False,
+    rotate: bool = False,
 ) -> tuple[list[Placement], list[dict]]:
     """Try to empty the final plate, retaining only complete legal improvements.
 
@@ -219,7 +257,10 @@ def repair(
     their endpoints. The step budget and pair penalties carry across
     insertions because the same residents remain on the target plates.
     Joint trials spend two moves even if no simultaneous shift improves cost.
+    With rotate enabled each endpoint may also use an adjacent orientation.
     """
+    if rotate and not joint:
+        raise ValueError("rotation requires joint moves")
     bits = (1 << count) - 1
     validate_layout(g, baseline, bits)
     last = max(p.plate for p in baseline)
@@ -272,8 +313,12 @@ def repair(
                     for (a, b, bit), n in errors.items():
                         weights[a, b] += n * ((8 if bit == 1 else 4) + penalties[a, b, bit])
                     a, b = rng.choices(list(weights), list(weights.values()))[0]
-                    pair = _joint_move(g, layout, ps[a], ps[b], count, penalties)
+                    pair = _joint_move(g, layout, ps[a], ps[b], count, penalties, rotate=rotate)
                     history[-1]["joint"] = dict(pieces=[a, b], accepted=pair is not None)
+                    if rotate:
+                        history[-1]["joint"]["rotated"] = [
+                            p.piece for p in (pair or ()) if p.angle != ps[p.piece].angle
+                        ]
                     if pair is not None:
                         ps[a], ps[b] = pair
                         previous = b
