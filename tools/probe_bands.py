@@ -89,6 +89,17 @@ def _prepare(
     return Geometry(b, f, z, border), Geometry(bc, fc, zc, coarse), factor
 
 
+def _replay(
+    fine: Geometry, baseline: list[Placement], layout: list[Placement], factor: int, count: int
+) -> tuple[list[Placement], str | None]:
+    final = _scale_placements(layout, factor)
+    try:
+        validate_layout(fine, final, (1 << count) - 1)
+    except ValueError as exc:
+        return baseline, str(exc)
+    return final, None
+
+
 def main() -> None:
     """Probe independent packings and fixed-resident insertions for a saved job."""
     parser = argparse.ArgumentParser(description=__doc__)
@@ -120,6 +131,12 @@ def main() -> None:
         parser.error("need a nonempty multiband job")
     files = [Path(r["file"]) for r in rows]
     baseline = [Placement(**r["placement"]) for r in rows]
+    if args.feedback_steps:
+        if args.feedback_steps < 0 or max(p.plate for p in baseline) != args.plates:
+            parser.error("repair requires a positive budget and one overflow plate")
+        factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
+        if any(p.row % factor or p.col % factor for p in baseline):
+            parser.error("repair requires coarse-aligned placements")
     cuts = _job_cuts(files, count)
     print("Cuts", cuts)
     fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts)
@@ -145,10 +162,6 @@ def main() -> None:
     print("Validated baseline")
     save()
     if args.feedback_steps:
-        if args.feedback_steps < 0 or max(p.plate for p in baseline) != args.plates:
-            parser.error("repair requires a positive budget and one overflow plate")
-        if any(p.row % factor or p.col % factor for p in baseline):
-            parser.error("repair requires coarse-aligned placements")
         initial = [replace(p, row=p.row // factor, col=p.col // factor) for p in baseline]
         for reverse, enabled in product((False, True), (True, False)):
             label = "adaptive" if enabled else "fixed"
@@ -163,8 +176,9 @@ def main() -> None:
                 feedback=enabled,
                 reverse=reverse,
             )
-            final = _scale_placements(layout, factor)
-            validate_layout(fine, final, (1 << count) - 1)
+            final, error = _replay(fine, baseline, layout, factor, count)
+            if error is not None:
+                print(label, "Fine replay rejected candidate, retaining baseline", error)
             sizes = np.bincount([p.plate for p in final]).tolist()
             print(
                 label,
@@ -173,6 +187,8 @@ def main() -> None:
                 min(history, key=lambda x: sum(x["overlap"]), default=None),
             )
             result[label] = dict(
+                fine_valid=error is None,
+                replay_error=error,
                 sizes=sizes,
                 history=history,
                 layout=[asdict(p) for p in final],

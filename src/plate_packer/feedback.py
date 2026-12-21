@@ -127,7 +127,8 @@ def repair(
 
     Start each overflow piece in the lowest band. Later sweeps use every
     band and increase penalties for recurring conflicts before relocating
-    their endpoints. The step budget is shared across overflow pieces.
+    their endpoints. The step budget and pair penalties carry across
+    insertions because the same residents remain on the target plates.
     """
     bits = (1 << count) - 1
     validate_layout(g, baseline, bits)

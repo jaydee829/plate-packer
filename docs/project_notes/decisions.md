@@ -486,7 +486,9 @@ each insertion in the lowest band, then weight it 8 and other bands 4.
 After eight moves without a new weighted best at those base weights,
 raise one pair's band penalty by one, capped at eight. Select the
 largest intersection divided by one plus its current penalty.
-OpenCV correlations guide moves, while direct bitwise replay on both
+The pair penalties carry across insertions within a run to retain
+information about resident conflicts. OpenCV correlations guide moves,
+while direct bitwise replay on both
 grids determines acceptance. Keep the last complete legal layout.
 
 ## Usage Tips

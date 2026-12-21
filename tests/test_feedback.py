@@ -82,3 +82,16 @@ def test_stalled_price_cannot_grow_indefinitely() -> None:
     for _ in range(100):
         _penalize(prices, {(0, 1, 2): 100})
     assert prices[(0, 1, 2)] == 8
+
+
+def test_fine_rejection_retains_validated_layout() -> None:
+    from pathlib import Path
+    from runpy import run_path
+
+    probe = run_path(str(Path(__file__).resolve().parents[1] / "tools" / "probe_bands.py"))
+    g, ps = _job(2)
+    rejected = [ps[0], Placement(1, 0, 0, 0, 0.0)]
+    layout, error = probe["_replay"](g, ps, rejected, 1, 2)
+    assert layout == ps
+    assert "collision" in error
+    assert probe["_replay"](g, ps, ps, 1, 2) == (ps, None)
