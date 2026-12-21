@@ -577,6 +577,7 @@ def improve(
                     # from pack()'s raw-count scoring for no benefit.
                     nest_alpha=nest_alpha if fine_bound is not None else 0.0,
                     group_trials=group_trials,
+                    piece_px=fine_piece_px,
                     ejection_trials=ejection_trials,
                     bands=fine_z,
                 )

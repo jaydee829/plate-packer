@@ -194,3 +194,43 @@ def test_partial_winner_beats_higher_fitness_and_reports_new_score(
     )
     assert res.placements == second
     assert res.fitness_final == pytest.approx((0.6**2 + 0.4**2) / 2)
+
+
+def test_group_rank_uses_fitness_when_final_load_ties() -> None:
+    from plate_packer.improve import falkenauer, plate_fills
+    from plate_packer.packer import group_rank
+
+    areas = [40, 40, 20, 20, 10]
+    even = layout((0, 0), (1, 0), (0, 4), (1, 4), (2, 0))
+    uneven = layout((0, 0), (0, 4), (1, 0), (1, 2), (2, 0))
+    for placements in (even, uneven):
+        numerator = group_rank(placements, areas)[-1]
+        assert numerator / (3 * 100**2) == pytest.approx(
+            falkenauer(plate_fills(placements, areas, 100))
+        )
+    assert group_rank(uneven, areas) > group_rank(even, areas)
+
+
+def test_bad_remainder_pose_cannot_be_committed(monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections.abc import Iterator
+
+    from plate_packer import groups
+
+    pieces = blocks(6, 2, 5, 3, 7, 4, 5)
+    before = layout((0, 0), (0, 6), (1, 0), (1, 5), (2, 0), (3, 0), (3, 4))
+
+    def invalid(*args: object) -> Iterator[tuple[list[Placement], list[Placement]]]:
+        fixed = [
+            before[0],
+            before[2],
+            before[4],
+            Placement(5, 0, 0, 6, 0.0),
+            Placement(6, 1, 0, 5, 0.0),
+        ]
+        yield fixed, [Placement(1, 0, 0, 9, 0.0), Placement(3, 1, 0, 9, 0.0)]
+
+    monkeypatch.setattr(groups, "group_plans", invalid)
+    assert consolidate(before, pieces, None, np.zeros((10, 10), np.uint8), group_trials=1) == (
+        before,
+        0,
+    )

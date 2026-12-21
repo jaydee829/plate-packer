@@ -387,6 +387,7 @@ def consolidate(
     group_trials: int = 0,
     ejection_trials: int = 0,
     bands: Variants | None = None,
+    piece_px: list[int] | None = None,
 ):
     """Last-plate consolidation post-pass (ADR-017). Repeatedly try to move
     every piece of the last plate onto earlier plates using the same legality
@@ -424,8 +425,16 @@ def consolidate(
     ]
     area = [int(next(iter(fullvars[i].values())).sum()) for i in range(len(prerotated))]
     plate_shape = border.shape
-    if group_trials:
+    # improve supplies its unrotated packing areas. Standalone callers may
+    # have only rotated variants. Full area above orders blocker discovery only.
+    if group_trials and piece_px is None:
         piece_px = [int(v.get(0.0, next(iter(v.values()))).sum()) for v in prerotated]
+
+    def inside(p: Placement, full: np.ndarray) -> bool:
+        if p.row < 0 or p.col < 0:
+            return False
+        region = border[p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]]
+        return region.shape == full.shape and not np.logical_and(region, full).any()
 
     def try_round(
         keep: list[Placement], movers: list[Placement], last: int, *, check_plan: bool = False
@@ -446,12 +455,7 @@ def consolidate(
             # Group discovery proposes new anchors in keep. Check them against
             # the rebuilt occupancy before trusting them for reinsertion.
             region = np.s_[p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]]
-            if check_plan and (
-                p.row < 0
-                or p.col < 0
-                or border[region].shape != full.shape
-                or np.logical_and(border[region], full).any()
-            ):
+            if check_plan and not inside(p, full):
                 return None
             if bands is not None:
                 # BandPlate.add checks strict and fused occupancy before writing.
@@ -517,9 +521,9 @@ def consolidate(
                     and len(movers) == 2
                     and len(moved) == 1
                     and {q.plate for q in keep + moved} == set(range(last))
+                    and inside(p, fullvars[p.piece][p.angle])
                 ):
-                    # All plates have the same border. The resident's original
-                    # pose is legal by itself on the now empty last plate.
+                    # No band conflicts are possible on an empty plate.
                     remainder = Placement(p.piece, last, p.row, p.col, p.angle)
                     return sorted([*keep, *moved, remainder], key=lambda q: q.piece)
                 return None
@@ -562,6 +566,7 @@ def consolidate(
         if result is None and group_trials:
             from plate_packer.groups import group_plans
 
+            assert piece_px is not None
             best_rank = group_rank(current, piece_px)
             partial = None
             for fixed, displaced in group_plans(

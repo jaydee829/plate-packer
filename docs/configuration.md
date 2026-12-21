@@ -94,7 +94,8 @@ the mesh, angle and working resolution.
 
 ## Group ejection
 
-Set `group_trials = 3` under `[packing]` to try up to three distinct groups
+Group ejection is experimental. Set `group_trials = 3` under `[packing]`
+to try up to three distinct groups
 per failed round on each fine candidate. Leave `ejection_trials = 0` to skip
 the separate single-resident search. When both are enabled, that search runs
 first. Both add work outside the coarse search budget.
