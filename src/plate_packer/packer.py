@@ -6,7 +6,7 @@ import cv2
 import numpy as np
 from scipy.signal import fftconvolve
 
-from plate_packer.bands import BandPlate, Variants
+from plate_packer.bands import BandCollision, BandPlate, Variants
 from plate_packer.loading import conservative_downsample
 
 # Correlation of two 0/1 masks is >= 1 wherever they truly overlap; FFT noise
@@ -437,17 +437,23 @@ def consolidate(
                 or border[region].shape != full.shape
                 or np.logical_and(border[region], full).any()
             ):
-                raise ValueError("group placement outside usable plate")
+                return None
             if bands is not None:
-                band_plates[p.plate].add(
-                    bands[p.piece][p.angle], body, fused[p.piece], p.row, p.col
-                )
+                # BandPlate.add checks strict and fused occupancy before writing.
+                try:
+                    band_plates[p.plate].add(
+                        bands[p.piece][p.angle], body, fused[p.piece], p.row, p.col
+                    )
+                except BandCollision:
+                    if check_plan:
+                        return None
+                    raise
             elif check_plan:
                 strict = full_nf_g if fused[p.piece] else full_all_g
                 if np.logical_and(strict[p.plate][region], full).any() or (
                     fused[p.piece] and np.logical_and(body_g[p.plate][region], body).any()
                 ):
-                    raise ValueError("group placement collision")
+                    return None
             if fused[p.piece]:
                 body_g[p.plate][p.row : p.row + body.shape[0], p.col : p.col + body.shape[1]] |= (
                     body

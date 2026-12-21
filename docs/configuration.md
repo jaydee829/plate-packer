@@ -111,3 +111,7 @@ This is a bounded heuristic. Coarse pooling and sampling can miss legal
 positions. Each group gets one joint placement and greedy reinsertion.
 The limit counts groups sent to reinsertion, including failed attempts.
 Failure does not rule out a smaller packing.
+
+The 30-piece Tome replay found two groups that made room for the final
+pieces. Neither allowed the displaced residents to return. The feature has
+only reduced plate count on synthetic cases so far.

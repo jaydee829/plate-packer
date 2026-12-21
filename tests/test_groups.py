@@ -98,15 +98,14 @@ def test_rebuild_rejects_invalid_incoming_plan(
         yield [before[0], before[2], Placement(3, 0, 0, 5, 0.0)], [before[1]]
 
     monkeypatch.setattr(groups, "group_plans", invalid)
-    with pytest.raises(ValueError, match="collision"):
-        consolidate(
-            before,
-            pieces,
-            None,
-            np.zeros((10, 10), np.uint8),
-            group_trials=1,
-            bands=pieces if banded else None,
-        )
+    assert consolidate(
+        before,
+        pieces,
+        None,
+        np.zeros((10, 10), np.uint8),
+        group_trials=1,
+        bands=pieces if banded else None,
+    ) == (before, 0)
 
 
 def test_distinct_group_cap() -> None:

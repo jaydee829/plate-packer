@@ -12,6 +12,13 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-21 - Invalid group proposals could abort consolidation
+- Review of [#20](https://github.com/jaydee829/plate-packer/pull/20) found
+  that a collision during scratch occupancy rebuild could abort the search.
+  Injected overlapping plans reproduced this in both modes. Reject the
+  proposal and retain the incumbent. Catch only band collisions during
+  proposal checks so unrelated errors still surface.
+
 ### 2026-12-20 - Banded export could hide collisions in the merged XY shadow
 - Two exported boxes occupying the same coordinates passed the XY subset
   check. Rebuild each part's bands directly from the exported vertices,
