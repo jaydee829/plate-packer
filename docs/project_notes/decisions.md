@@ -481,7 +481,8 @@ their geometry occupies different heights.
 ### Experiment: Iterative band feedback (2026-12-21)
 
 Keep [#23](https://github.com/jaydee829/plate-packer/pull/23) offline.
-The Tome comparison improved wing overlap but saved no plates. Start
+The evidence is inconclusive. One seed gave lower wing overlap and
+nearly unchanged tail overlap. Neither order saved a plate. Start
 each insertion in the lowest band, then weight it 8 and other bands 4.
 After eight moves without a new weighted best at those base weights,
 raise one pair's band penalty by one, capped at eight. Select the

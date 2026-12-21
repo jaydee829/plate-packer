@@ -36,6 +36,9 @@ penalty without a cap gave 7,541 versus 2,171 fixed.
 The full comparison took 814 seconds including preparation. The local
 `benchmark-band-feedback-solo.json` stores all four traces. Its adaptive
 wing trace exactly matched the checkpoint from an earlier interrupted run.
+Running the full suite and Tome probe together exhausted available
+memory during FFT allocation. Both completed separately. The feedback
+tests use synthetic plates of at most three pixels and no Tome meshes.
 
 ### 2026-12-21 - [PR #22](https://github.com/jaydee829/plate-packer/pull/22) Independent height bands on the 30-piece Tome set
 
