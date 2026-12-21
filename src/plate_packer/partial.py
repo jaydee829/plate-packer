@@ -31,12 +31,14 @@ def partial_beam(
     """
     if type(width) is not int or width < 1:
         raise ValueError("partial beam width must be a positive integer")
+    if sorted(order) != list(range(len(prerotated))):
+        raise ValueError("order must be a permutation of all piece indices")
     full = boundary if boundary is not None else prerotated
     fused = [
         any(not np.array_equal(m, full[i][a]) for a, m in v.items())
         for i, v in enumerate(prerotated)
     ]
-    areas = [int(v[0.0].sum()) for v in prerotated]
+    areas = [int(v.get(0.0, next(iter(v.values()))).sum()) for v in prerotated]
 
     def rank(plan: Plan) -> tuple[int, int, int]:
         # Penalize wasted space behind each plate's right edge. Crediting
@@ -61,7 +63,11 @@ def partial_beam(
             bodies = np.zeros_like(border)
             strict = np.zeros_like(border)
             rafts = np.zeros_like(border)
-            z = BandPlate(border.shape, bands[i][0.0].dtype) if bands is not None else None
+            z = (
+                BandPlate(border.shape, next(iter(bands[i].values())).dtype)
+                if bands is not None
+                else None
+            )
             for p in plan:
                 if p.plate != idx:
                     continue
@@ -102,14 +108,15 @@ def partial_beam(
 
     beam: list[Plan] = [()]
     for _ in order:
-        children: dict[Plan, Plan] = {}
+        children: dict[tuple[tuple[int, int, int, int, float], ...], Plan] = {}
         for plan in beam:
             placed = {p.piece for p in plan}
             for i in [i for i in order if i not in placed][:2]:
                 if expired is not None and expired():
                     return []
                 child = (*plan, extend(plan, i))
-                signature = tuple(sorted(child, key=lambda p: p.piece))
+                # The same geometry can have different historical contact scores.
+                signature = tuple(sorted((p.piece, p.plate, p.row, p.col, p.angle) for p in child))
                 children.setdefault(signature, child)
         beam = nsmallest(width, children.values(), key=rank)
     return [([p.piece for p in plan], sorted(plan, key=lambda p: p.piece)) for plan in beam]

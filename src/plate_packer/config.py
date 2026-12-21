@@ -24,6 +24,9 @@ class PackConfig:
     placement: str = "contact"
     coarse_res_mm: float = 0.4
     beam: int = 5
+    jostle_passes: int = 0
+    partial_beam_width: int = 0
+    overlap_trials: int = 0
     angle_cap: int = 12
     min_edge_frac: float = 0.1
     safety_grid: int = 16  # uniform-rotation backstop unioned with shape-aware angles (ADR-012)
@@ -63,6 +66,9 @@ def load_config(path: Path | None = None) -> PackConfig:
         placement=str(packing.get("placement", PackConfig.placement)),
         coarse_res_mm=float(packing.get("coarse_res_mm", PackConfig.coarse_res_mm)),
         beam=int(packing.get("beam", PackConfig.beam)),
+        jostle_passes=packing.get("jostle_passes", PackConfig.jostle_passes),
+        partial_beam_width=packing.get("partial_beam_width", PackConfig.partial_beam_width),
+        overlap_trials=packing.get("overlap_trials", PackConfig.overlap_trials),
         angle_cap=int(packing.get("angle_cap", PackConfig.angle_cap)),
         min_edge_frac=float(packing.get("min_edge_frac", PackConfig.min_edge_frac)),
         safety_grid=int(packing.get("safety_grid", PackConfig.safety_grid)),
@@ -120,6 +126,10 @@ def _validate(cfg: PackConfig) -> None:
         )
     if cfg.beam < 1:
         raise ValueError("packing.beam must be >= 1")
+    for name in ("jostle_passes", "partial_beam_width", "overlap_trials"):
+        value = getattr(cfg, name)
+        if type(value) is not int or value < 0:
+            raise ValueError(f"packing.{name} must be a nonnegative integer, got {value!r}")
     if cfg.angle_cap < 1:
         raise ValueError("packing.angle_cap must be >= 1")
     if not (0 < cfg.min_edge_frac <= 1):

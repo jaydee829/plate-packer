@@ -187,7 +187,7 @@ def pack_command(
         None,
         "--budget",
         help="coarse-search budget in seconds (0 = plain greedy; default: config). "
-        "Up to (beam+1) fine packs and all ejection retries run outside this budget.",
+        "Fine packs, ejections and overlap repair run outside this budget.",
     ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
     coarse_res: float = typer.Option(
@@ -350,6 +350,8 @@ def pack_command(
             export_parts.append((path.name, len(triangles), raft_cut))
             del triangles
     budget_s = cfg.improve_budget_s if budget is None else budget
+    if budget_s <= 0 and (cfg.jostle_passes or cfg.partial_beam_width or cfg.overlap_trials):
+        typer.echo("Jostle, partial beam and overlap repair require a positive budget.", err=True)
     if cfg.ejection_trials and (not cfg.consolidate or budget_s <= 0):
         typer.echo(
             "ejection_trials inactive. Enable consolidation and use a positive budget.", err=True
@@ -371,6 +373,9 @@ def pack_command(
                 working_res_mm=res,
                 coarse_res_mm=cfg.coarse_res_mm,
                 beam=cfg.beam,
+                jostle_passes=cfg.jostle_passes,
+                partial_beam_width=cfg.partial_beam_width,
+                overlap_trials=cfg.overlap_trials,
                 angle_cap=cfg.angle_cap,
                 min_edge_frac=cfg.min_edge_frac,
                 safety_grid=cfg.safety_grid,
@@ -397,6 +402,16 @@ def pack_command(
             f"fitness {res_improve.fitness_initial:.4f} -> {res_improve.fitness_final:.4f}, "
             f"restarts {res_improve.restarts_used}/{cfg.restarts}"
         )
+        if cfg.jostle_passes or cfg.partial_beam_width:
+            improve_line += (
+                f"\nJostle passes {res_improve.jostle_passes}/{cfg.jostle_passes}, "
+                f"partial beam completed orders {res_improve.partial_orders}"
+            )
+        if cfg.overlap_trials:
+            improve_line += (
+                f"\noverlap repair: {res_improve.overlap_drops} plates dropped "
+                f"(move limit {cfg.overlap_trials})"
+            )
         if cfg.consolidate:
             n = res_improve.plates_dropped
             consolidation_line = (

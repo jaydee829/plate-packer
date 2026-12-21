@@ -40,6 +40,9 @@ from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 | `placement` | str | `"contact"` | `"contact"`, `"bottom_left"`, `"minimum_length"`, `"minimum_length_contact"` | Choose maximum contact, bottom-left, or the smallest right edge across legal anchors and rotations on the first feasible plate. The last mode breaks length ties by contact (including the nesting blend when enabled). Remaining ties favor the lowest row, then the leftmost column. |
 | `coarse_res_mm` | float | `0.4` | integer multiple of `working_res_mm`, >= it | Resolution of the coarse search raster. Coarse masks are conservative supersets, so coarse-legal implies fine-legal (ADR-012). |
 | `beam` | int | `5` | >= 1 | Number of best distinct orderings re-packed at fine resolution after the coarse search. |
+| `jostle_passes` | int | `0` | >= 0 | Maximum alternating repacks, starting from the right. Stops on a repeated order and direction. |
+| `partial_beam_width` | int | `0` | >= 0 | Maximum partial layouts kept at each insertion depth. Each branches on the next two unplaced pieces. |
+| `overlap_trials` | int | `0` | >= 0 | Maximum conflict repair moves on the final layout after inserting the entire last plate into earlier plates. Zero disables this pass. |
 | `angle_cap` | int | `12` | >= 1 | Maximum shape-aware rotation candidates per piece (ADR-012). |
 | `min_edge_frac` | float | `0.1` | in (0, 1] | Minimum fraction of a piece's outline an edge must span to nominate its angle (ADR-012). |
 | `safety_grid` | int | `16` | >= 0 | Uniform-rotation backstop unioned with the shape-aware angles; `0` disables (ADR-012). |

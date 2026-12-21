@@ -57,3 +57,9 @@ def test_banded_prefix_replays_with_border(same_band: bool) -> None:
             choose=bottom_left,
             order=order,
         )
+
+
+def test_incomplete_order_cannot_drop_a_piece() -> None:
+    masks = [{0.0: np.ones((2, 2), np.uint8)}] * 2
+    with pytest.raises(ValueError, match="permutation"):
+        partial_beam([0, 0], np.zeros((4, 4), np.uint8), masks, width=2, choose=bottom_left)

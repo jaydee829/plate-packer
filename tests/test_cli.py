@@ -761,3 +761,16 @@ def test_pack_report_contains_restart_summary(tmp_path, monkeypatch):
     report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
     assert ", restarts " in report
     assert ", restarts " in result.output
+
+
+def test_layered_cli_runs_and_verifies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src = _setup(tmp_path, monkeypatch, boxes=((18, 18, 5),) * 2)
+    with (tmp_path / "config.toml").open("a") as f:
+        f.write(
+            'placement="minimum_length_contact"\njostle_passes=2\npartial_beam_width=2\noverlap_trials=1\nangle_cap=1\nsafety_grid=0\nz_bands=4\n'
+        )
+    result = runner.invoke(app, ["pack", str(src), "--budget", "15"])
+    assert result.exit_code == 0, result.output
+    report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
+    assert "Jostle" in report and "partial beam" in report and "overlap" in report
+    assert "exported Z bands: ok" in result.output
