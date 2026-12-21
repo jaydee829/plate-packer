@@ -413,7 +413,7 @@ def consolidate(
     plate_shape = border.shape
 
     def try_round(
-        keep: list[Placement], movers: list[Placement], last: int
+        keep: list[Placement], movers: list[Placement], last: int, *, check_plan: bool = False
     ) -> list[Placement] | None:
         # Rebuild from residents because removing one fused raft by subtraction
         # could erase pixels shared with a neighbor.
@@ -428,10 +428,26 @@ def consolidate(
         for p in keep:
             body = prerotated[p.piece][p.angle]
             full = fullvars[p.piece][p.angle]
+            # Group discovery proposes new anchors in keep. Check them against
+            # the rebuilt occupancy before trusting them for reinsertion.
+            region = np.s_[p.row : p.row + full.shape[0], p.col : p.col + full.shape[1]]
+            if check_plan and (
+                p.row < 0
+                or p.col < 0
+                or border[region].shape != full.shape
+                or np.logical_and(border[region], full).any()
+            ):
+                raise ValueError("group placement outside usable plate")
             if bands is not None:
                 band_plates[p.plate].add(
                     bands[p.piece][p.angle], body, fused[p.piece], p.row, p.col
                 )
+            elif check_plan:
+                strict = full_nf_g if fused[p.piece] else full_all_g
+                if np.logical_and(strict[p.plate][region], full).any() or (
+                    fused[p.piece] and np.logical_and(body_g[p.plate][region], body).any()
+                ):
+                    raise ValueError("group placement collision")
             if fused[p.piece]:
                 body_g[p.plate][p.row : p.row + body.shape[0], p.col : p.col + body.shape[1]] |= (
                     body
@@ -518,9 +534,9 @@ def consolidate(
             for fixed, displaced in group_plans(
                 keep, movers, last, border, fullvars, prerotated, fused, bands, area, group_trials
             ):
-                result = try_round(fixed, displaced, last)
+                result = try_round(fixed, displaced, last, check_plan=True)
                 if result is None and len(displaced) == 2:
-                    result = try_round(fixed, displaced[::-1], last)
+                    result = try_round(fixed, displaced[::-1], last, check_plan=True)
                 if result is not None:
                     break
         if result is None:

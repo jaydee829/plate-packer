@@ -81,3 +81,62 @@ def test_raft_and_high_band_blockers() -> None:
     assert set(options) == {(), (2,)}
     border[:, 0] = 1
     assert not _options(3, keep, 3, border, masks)
+
+
+@pytest.mark.parametrize("banded", [False, True])
+def test_rebuild_rejects_invalid_incoming_plan(
+    monkeypatch: pytest.MonkeyPatch, banded: bool
+) -> None:
+    from collections.abc import Iterator
+
+    from plate_packer import groups
+
+    pieces = blocks(6, 2, 8, 4)
+    before = layout((0, 0), (0, 6), (1, 0), (2, 0))
+
+    def invalid(*args: object) -> Iterator[tuple[list[Placement], list[Placement]]]:
+        yield [before[0], before[2], Placement(3, 0, 0, 5, 0.0)], [before[1]]
+
+    monkeypatch.setattr(groups, "group_plans", invalid)
+    with pytest.raises(ValueError, match="collision"):
+        consolidate(
+            before,
+            pieces,
+            None,
+            np.zeros((10, 10), np.uint8),
+            group_trials=1,
+            bands=pieces if banded else None,
+        )
+
+
+def test_distinct_group_cap() -> None:
+    from plate_packer.groups import group_plans
+
+    pieces = blocks(6, 2, 6, 2, 4)
+    before = layout((0, 0), (0, 6), (1, 0), (1, 6), (2, 0))
+    args = (
+        before[:-1],
+        before[-1:],
+        2,
+        np.zeros((10, 10), np.uint8),
+        pieces,
+        pieces,
+        [False] * 5,
+        None,
+        [60, 20, 60, 20, 40],
+    )
+    assert len(list(group_plans(*args, limit=1))) == 1
+    assert len(list(group_plans(*args, limit=2))) == 2
+
+
+def test_pair_reinsertion_with_fused_and_strict_high_bands() -> None:
+    pieces = blocks(6, 2, 6, 2, 8, 8, 4, 4)
+    body = blocks(6, 2, 6, 2, 8, 8, 4, 4)
+    for i in [0, 6]:
+        body[i][0.0][0, :] = 0
+    bands = [{0.0: p[0.0].astype(np.uint16) * 32769} for p in pieces]
+    before = layout((0, 0), (0, 6), (1, 0), (1, 6), (2, 0), (3, 0), (4, 0), (4, 4))
+    after, drops = consolidate(
+        before, body, pieces, np.zeros((10, 10), np.uint8), group_trials=1, bands=bands
+    )
+    assert drops == 1 and {after[i].plate for i in (1, 3)} == {2, 3}

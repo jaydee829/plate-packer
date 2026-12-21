@@ -12,6 +12,22 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #20](https://github.com/jaydee829/plate-packer/pull/20) Group ejection on Tome
+
+- Replayed the four-band, 30-piece baseline with `group_trials = 3`, single
+  ejections and restarts off. Reused pack checkpoints for 90 evaluations
+  and six fine repacks. Tested consolidation on the saved winner first,
+  then the other 11 candidates. Replay time excludes the original search.
+- Only the winner yielded qualifying groups. Moving the Kabeiroth pose 2
+  body with either the Armaros left wing or the Vanguard pose 1 model
+  made room for the right wing and tail. A repeat with the occupancy guard
+  confirmed zero residents reinserted in all four orders. Each group used
+  one joint placement. Other placements may give different results.
+- Four plates, 0.3220 fitness, two pieces on plate four. The final placements,
+  transforms and raft cuts matched the previously verified export. No new
+  STL export. Local logs are in `benchmark-groups`, `benchmark-groups-full`
+  and `benchmark-groups-check`. Leave group ejection disabled by default.
+
 ### 2026-12-21 - [PR #19](https://github.com/jaydee829/plate-packer/pull/19) Tome with four Z bands and single-resident ejections
 
 At 120122e after [#17](https://github.com/jaydee829/plate-packer/pull/17)

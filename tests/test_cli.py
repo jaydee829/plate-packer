@@ -236,10 +236,11 @@ def test_inactive_trials_explained(
 ) -> None:
     src = _setup(tmp_path, monkeypatch)
     with (tmp_path / "config.toml").open("a") as cfg:
-        cfg.write(f"ejection_trials = 2\nconsolidate = {enabled}\n")
+        cfg.write(f"ejection_trials = 2\ngroup_trials = 3\nconsolidate = {enabled}\n")
     result = runner.invoke(app, ["pack", str(src), "--budget", budget])
     assert result.exit_code == 0, result.output
     assert "ejection_trials inactive" in result.stderr
+    assert "group_trials inactive" in result.stderr
     assert "ejection_trials" not in result.stdout
 
 

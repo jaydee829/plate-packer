@@ -109,4 +109,5 @@ Only complete layouts that remove a plate are committed.
 
 This is a bounded heuristic. Coarse pooling and sampling can miss legal
 positions. Each group gets one joint placement and greedy reinsertion.
+The limit counts groups sent to reinsertion, including failed attempts.
 Failure does not rule out a smaller packing.
