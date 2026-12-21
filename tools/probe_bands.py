@@ -1,0 +1,181 @@
+"""Diagnose a saved multiband job without changing or exporting its layout."""
+
+import argparse
+import json
+import math
+from dataclasses import asdict
+from pathlib import Path
+from time import perf_counter
+
+import numpy as np
+
+from plate_packer.angles import angle_candidates
+from plate_packer.bands import raster_bands
+from plate_packer.cli import _job_cuts
+from plate_packer.config import PackConfig, load_config
+from plate_packer.diagnostics import (
+    Geometry,
+    area_bound,
+    cross_conflicts,
+    legal_counts,
+    solve_band,
+    validate_layout,
+)
+from plate_packer.export import read_stl_triangles
+from plate_packer.footprint import DETECTOR_VERSION
+from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
+from plate_packer.improve import _prerotate_paired, _scale_placements
+from plate_packer.loading import conservative_downsample, prepare_mask
+from plate_packer.packer import Placement
+
+
+def _prepare(
+    files: list[Path], cfg: PackConfig, cache: Path, cuts: np.ndarray
+) -> tuple[Geometry, Geometry, int]:
+    res = cfg.working_res_mm
+    factor = round(cfg.coarse_res_mm / res)
+    border = np.zeros((round(cfg.plate_mm[1] / res), round(cfg.plate_mm[0] / res)), np.uint8)
+    margin = math.ceil(cfg.edge_margin_mm / res)
+    if margin:
+        border[:margin] = border[-margin:] = 1
+        border[:, :margin] = border[:, -margin:] = 1
+    coarse = conservative_downsample(border, factor)
+    coarse[len(border) // factor :, :] = 1
+    coarse[:, border.shape[1] // factor :] = 1
+    bodies, fulls, angles, fields = [], [], [], []
+    for path in files:
+        sha = file_sha256(path)
+        if not has_current_doc(cache, sha):
+            raise ValueError(f"Refresh footprints for {path}")
+        doc = load_doc(cache, sha)
+        if doc.res_mm_per_px != CANONICAL_RES_MM or (
+            cfg.support_aware
+            and (
+                doc.body_mask is None
+                or doc.detector_version != DETECTOR_VERSION
+                or (doc.cut_z_mm or 0) > cfg.support_cut_cap_mm
+            )
+        ):
+            raise ValueError(f"Refresh footprint settings for {path}")
+        full = prepare_mask(doc, cfg.spacing_mm, res)[0]
+        body = (
+            prepare_mask(doc, cfg.spacing_mm, res, kind="model_body")[0]
+            if cfg.support_aware
+            else full
+        )
+        field = raster_bands(read_stl_triangles(path), cuts, res, cfg.spacing_mm)
+        if not np.array_equal(field != 0, full):
+            raise ValueError(f"Band and cache geometry disagree for {path}")
+        bodies.append(body)
+        fulls.append(full)
+        fields.append(field)
+        angles.append(
+            angle_candidates(
+                body,
+                cap=cfg.angle_cap,
+                min_edge_frac=cfg.min_edge_frac,
+                safety_grid=cfg.safety_grid,
+            )
+        )
+    b, bc, f, fc, z, zc = _prerotate_paired(bodies, fulls, angles, factor, fields)
+    return Geometry(b, f, z, border), Geometry(bc, fc, zc, coarse), factor
+
+
+def main() -> None:
+    """Probe independent packings and fixed-resident insertions for a saved job."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ("layout", "config", "footprints-dir", "out"):
+        parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument("--plates", type=int, default=3)
+    parser.add_argument("--trials", type=int, default=12)
+    args = parser.parse_args()
+    if not args.config.is_file() or min(args.plates, args.trials) < 1:
+        parser.error("need an existing config and positive plate and trial counts")
+    start = perf_counter()
+    cfg = load_config(args.config)
+    count = cfg.z_bands
+    rows = sorted(
+        json.loads(args.layout.read_text(encoding="utf-8")), key=lambda r: r["placement"]["piece"]
+    )
+    if count < 2 or not rows:
+        parser.error("need a nonempty multiband job")
+    files = [Path(r["file"]) for r in rows]
+    baseline = [Placement(**r["placement"]) for r in rows]
+    cuts = _job_cuts(files, count)
+    print("Cuts", cuts)
+    fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts)
+    validate_layout(fine, baseline, (1 << count) - 1)
+    capacity = int((fine.border == 0).sum())
+    bands = []
+    probes = []
+    result = dict(
+        files=[p.name for p in files],
+        cuts_mm=cuts.tolist(),
+        capacity_px=capacity,
+        target=args.plates,
+        trials=args.trials,
+        bands=bands,
+        probes=probes,
+    )
+
+    def save() -> None:
+        result["seconds"] = perf_counter() - start
+        args.out.write_text(json.dumps(result, indent=2, default=int), encoding="utf-8")
+        print(round(result["seconds"], 1), "seconds")
+
+    print("Validated baseline")
+    save()
+    rng = np.random.default_rng(cfg.seed)
+    for k in range(count):
+        bit = 1 << k
+        mandatory, bound = area_bound(fine, bit)
+        areas = [int(fine.plane(i, 0.0, bit).sum()) for i in range(len(files))]
+        active = [i for i, a in enumerate(areas) if a]
+        solids = [int(fine.plane(i, 0.0, bit, fine.fused(i)).sum()) for i in range(len(files))]
+        orders = []
+        for j in range(args.trials):
+            scores = (
+                solids
+                if j < 2
+                else areas
+                if j < 4
+                else np.array(areas) * rng.uniform(0.65, 1.35, len(files))
+            )
+            orders.append(sorted(active, key=lambda i: -scores[i]))
+        print(
+            "Band",
+            k + 1,
+            len(active),
+            "active",
+            mandatory / (capacity * args.plates),
+            "mandatory",
+            bound,
+            "bound",
+        )
+        ps = _scale_placements(solve_band(coarse, bit, orders), factor)
+        validate_layout(fine, ps, bit)
+        collisions = [cross_conflicts(fine, ps, 1 << t) for t in range(count)]
+        sizes = np.bincount([p.plate for p in ps]).tolist() if ps else []
+        bands.append(
+            dict(
+                mandatory_px=mandatory,
+                lower_bound=bound,
+                shadow_px=areas,
+                solid_px=solids,
+                sizes=sizes,
+                layout=[asdict(p) for p in ps],
+                conflicts=collisions,
+            )
+        )
+        print(sizes, "transfer conflicts", list(map(len, collisions)))
+        save()
+    for p in baseline:
+        if p.plate >= args.plates:
+            counts, joint = legal_counts(fine, baseline, p.piece, args.plates, count)
+            print(files[p.piece].name, counts, joint)
+            probes.append(dict(piece=p.piece, counts=counts, joint=joint))
+            save()
+
+
+if __name__ == "__main__":
+    main()
