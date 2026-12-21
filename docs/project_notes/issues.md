@@ -12,6 +12,42 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #19](https://github.com/jaydee829/plate-packer/pull/19) Tome with four Z bands and single-resident ejections
+
+At 120122e after [#17](https://github.com/jaydee829/plate-packer/pull/17)
+and [#18](https://github.com/jaydee829/plate-packer/pull/18), the same
+30 pieces still needed four plates. Used the four-band settings below with
+`ejection_trials = 30`, enough to try every earlier resident once per layout.
+Restarts stayed off. Each search considered 12 fine layouts.
+
+| Run | Coarse evaluations | Ejection attempts | Plates | Pieces on plate 4 | Fitness |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Prior four-band baseline | 90 | 0 | 4 | 2 | 0.3220 |
+| Timed search | 53 | 291 | 4 | 5 | 0.3141 |
+| Replay through patience | 90 | 296 | 4 | 2 | 0.3220 |
+
+Plate count comes first. At equal counts, higher Falkenauer fitness (mean
+squared fill) wins. The timed layout ranked lower and left five pieces on
+plate 4 instead of two. Only the replay matched the baseline search depth.
+Local benchmark folders `benchmark-4-eject` and `benchmark-4-eject-matched`
+contain `run.log`, `check.log` and JSON checkpoints outside the repository.
+
+Memory pressure limited the timed search to 53 evaluations in the 2700 s
+coarse budget. Packing and reporting took 5h 14m 41s including memory waits,
+excluding two aborted runs. Streamed export and verification took another
+2m 07s. The baseline's best order first appeared at evaluation 60.
+
+The replay reused saved pack results by order and resolution and consolidation
+results by exact placement list. Ten layouts were common to both runs, so the
+attempt counts overlap. Replay time is unsuitable for a speed comparison.
+Both outputs passed XY and independent Z-band checks. The replay matched all
+four baseline STL SHA-256 hashes and every placement.
+
+Of 296 replay attempts, 195 moved no pieces and 101 moved one. None reached
+resident reinsertion. On the winning layout only two of 28 ejections seated
+the Armaros right wing, displacing either the Vulduk or Kabeiroth pose 2
+body. Neither seated the tail as well. Keep ejections opt-in on this evidence.
+
 ### 2026-12-20 - [PR #18](https://github.com/jaydee829/plate-packer/pull/18) Tome Z-band benchmark
 
 Review follow-up on 2026-12-20 added independent per-piece band checks.
