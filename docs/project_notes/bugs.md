@@ -120,3 +120,7 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 - Likely future entry categories for this project: coordinate/offset bugs at export
   (pixel vs. mm, plate-center origin), rasterization artifacts on non-manifold meshes,
   fftconvolve numerical-tolerance issues (near-zero vs. zero pixels).
+
+### 2026-12-21 - Concurrent Tome probe and test suite exhausted memory
+- The full suite and four-band repair together exhausted available memory during FFT allocation on the benchmark machine.
+- Ran them separately. All 505 selected tests passed and all four comparisons finished. Keep the per-run JSON checkpoints for interrupted experiments.
