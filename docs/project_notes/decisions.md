@@ -486,3 +486,17 @@ their geometry occupies different heights.
 - ADRs are lightweight and historical — keep all of them.
 - Find decisions about a topic with
   `Grep(pattern="^### ADR-", path="docs/project_notes/decisions.md")` or a keyword search.
+
+### ADR-021: Opt-in group ejection (2026-12-21)
+
+The four-band Tome replay never reached reinsertion under ADR-019.
+Search for joint placements first and identify the union of their blockers.
+Keep at most two blockers and rank by count, total full area, largest full
+area and stable piece IDs. Area approximates reinsertion difficulty.
+Pool band bits after placing residents on the plate grid. Sample candidate
+anchors at a stride of max(1, longest plate dimension in pixels divided by
+128, rounded down). Retain up to six anchors per blocker set per piece and
+four partial plans per set. Recheck geometry at fine resolution under ADR-020
+and rebuild occupancy for each reinsertion order under ADR-019. Bound the
+number of distinct groups separately from single ejections. Default to zero
+because these extra searches run outside the coarse budget.

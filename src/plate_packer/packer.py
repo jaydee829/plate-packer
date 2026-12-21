@@ -371,20 +371,22 @@ def consolidate(
     edge_weight=1.0,
     nest_alpha=0.0,
     *,
+    group_trials: int = 0,
     ejection_trials: int = 0,
     bands: Variants | None = None,
 ):
     """Last-plate consolidation post-pass (ADR-017). Repeatedly try to move
     every piece of the last plate onto earlier plates using the same legality
-    and scoring as packing (_best_spot_bounded); commit a round only if ALL
-    of them relocate (all-or-nothing on scratch state), then repeat on the
+    as packing. Direct and reinsertion moves use _best_spot_bounded.
+    Commit a round only if all pieces relocate, then repeat on the
     new last plate. Returns (placements sorted by piece, plates dropped).
 
     Never worsens: output is the input piece set on <= the input plate count,
     every move re-verified by the packing legality maps. After direct placement
     fails, ejection_trials allows that many alternative residents per round.
     Each trial displaces one resident and restores it after placing the incoming
-    pieces. With ejections disabled, this pass leaves pure greedy output
+    pieces. group_trials then tries joint placements that displace up to
+    two residents. With ejections disabled, this pass leaves pure greedy output
     unchanged (a spilled piece had no legal earlier
     anchor when placed, and plates only gain occupancy afterwards) -- it
     exists for layouts with slack, e.g. improve()'s realized-coarse
@@ -394,6 +396,8 @@ def consolidate(
     successful rounds (each round removes exactly one plate index)."""
     if not 0.0 <= nest_alpha <= 1.0:
         raise ValueError(f"nest_alpha must be in [0, 1], got {nest_alpha}")
+    if type(group_trials) is not int or group_trials < 0:
+        raise ValueError("group_trials must be a nonnegative integer")
     if ejection_trials < 0:
         raise ValueError("ejection_trials must be >= 0")
     choose = choose or contact_first
@@ -506,6 +510,17 @@ def consolidate(
                 # Seat the resident last regardless of size so it cannot reclaim
                 # the opening meant for the stranded pieces.
                 result = try_round(fixed, [*movers, resident], last)
+                if result is not None:
+                    break
+        if result is None and group_trials:
+            from plate_packer.groups import group_plans
+
+            for fixed, displaced in group_plans(
+                keep, movers, last, border, fullvars, prerotated, fused, bands, area, group_trials
+            ):
+                result = try_round(fixed, displaced, last)
+                if result is None and len(displaced) == 2:
+                    result = try_round(fixed, displaced[::-1], last)
                 if result is not None:
                     break
         if result is None:

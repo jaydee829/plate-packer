@@ -286,6 +286,7 @@ def improve(
     on_improve=None,
     ejection_trials: int = 0,
     band_fields: list[np.ndarray] | None = None,
+    group_trials: int = 0,
 ):
     """Coarse-to-fine iterated local search over the greedy insertion order
     (ADR-012).
@@ -358,6 +359,7 @@ def improve(
     fitness second; plates_dropped reports the winner's drops. Off (default)
     preserves pure fitness selection. With consolidation enabled, ejection_trials
     bounds single-resident retries per round for each fine candidate.
+    group_trials then limits joint blocker sets tried per failed round.
 
     restarts (default 0) turns the patience stall into a restart trigger:
     instead of terminating, the search restarts its incumbent from a fresh
@@ -375,6 +377,8 @@ def improve(
     counts restarts actually performed (< restarts when the wall-clock budget
     expires first).
     """
+    if type(group_trials) is not int or group_trials < 0:
+        raise ValueError("group_trials must be a nonnegative integer")
     if ejection_trials < 0:
         raise ValueError("ejection_trials must be >= 0")
     if restarts < 0:
@@ -569,6 +573,7 @@ def improve(
                     # so a nonzero alpha would normalize contact scores away
                     # from pack()'s raw-count scoring for no benefit.
                     nest_alpha=nest_alpha if fine_bound is not None else 0.0,
+                    group_trials=group_trials,
                     ejection_trials=ejection_trials,
                     bands=fine_z,
                 )

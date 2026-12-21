@@ -82,6 +82,8 @@ This file tracks important project configuration, constants, and environment det
 ## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
 - `packing.z_bands` (2026-12-20, default 1, max 16) enables job-wide Z bands
   above 1. Uses existing spacing in XY and Z. No footprint cache migration.
+- `packing.group_trials` (2026-12-21, default 0) limits joint blocker sets of
+  one or two residents per failed round per fine candidate (ADR-021).
 - `packing.ejection_trials` (2026-12-19, default 0) limits alternative residents
   per failed consolidation round. Each retry displaces one piece (ADR-019).
   All 301 Tome retries failed on seed 0, adding about 163 minutes with no gain.
