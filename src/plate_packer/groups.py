@@ -118,6 +118,35 @@ def _options(
     return {k: [p for _, p in sorted(v, key=lambda x: x[0])[:6]] for k, v in refined.items()}
 
 
+_MAX_ARRANGEMENTS = 4
+
+
+def _diverse_plans(plans: list[list[Placement]]) -> list[list[Placement]]:
+    """Keep the first plan, then favor changes to several incoming poses."""
+    remaining = list(dict.fromkeys(tuple(plan) for plan in plans))
+    selected: list[tuple[Placement, ...]] = []
+
+    def distance(plan: tuple[Placement, ...]) -> tuple[int, int]:
+        # Changing the same arrival repeatedly can leave the other gaps
+        # untouched. Prefer more changed poses, then larger anchor shifts.
+        return min(
+            (
+                sum(p != q for p, q in zip(plan, other, strict=True)),
+                sum(
+                    abs(p.row - q.row) + abs(p.col - q.col)
+                    for p, q in zip(plan, other, strict=True)
+                ),
+            )
+            for other in selected
+        )
+
+    while remaining and len(selected) < _MAX_ARRANGEMENTS:
+        choice = max(remaining, key=distance) if selected else remaining[0]
+        selected.append(choice)
+        remaining.remove(choice)
+    return [list(plan) for plan in selected]
+
+
 def group_plans(
     keep: list[Placement],
     movers: list[Placement],
@@ -130,7 +159,9 @@ def group_plans(
     area: list[int],
     limit: int,
 ) -> Iterator[tuple[list[Placement], list[Placement]]]:
-    """Yield fixed layouts and one or two displaced residents for fine reinsertion."""
+    """Yield up to four arrangements per group. Limit counts distinct blocker sets."""
+    if limit <= 0:
+        return
     masks = _Masks(full, body, fused, bands)
 
     def rank(ids: tuple[int, ...]) -> tuple[int, int, int, tuple[int, ...]]:
@@ -144,15 +175,13 @@ def group_plans(
         for old, plans in partial.items():
             for blockers, anchors in options.items():
                 ids = tuple(sorted(set(old).union(blockers)))
-                if len(ids) > 2 or len(combined[ids]) >= 4:
+                if len(ids) > 2:
                     continue
                 for plan in plans:
                     for p in anchors:
-                        if len(combined[ids]) >= 4:
-                            break
                         if not any(masks.collide(p, q) for q in plan):
                             combined[ids].append([*plan, p])
-        partial = {k: combined[k] for k in sorted(combined, key=rank) if combined[k]}
+        partial = {k: _diverse_plans(combined[k]) for k in sorted(combined, key=rank)}
         if not partial:
             return
     tried = 0
@@ -161,6 +190,7 @@ def group_plans(
             continue
         fixed = [q for q in keep if q.piece not in ids]
         displaced = [q for q in keep if q.piece in ids]
+        sent = False
         for plan in plans:
             # Recheck against every resident independently of coarse discovery.
             actual = {q.piece for q in keep if any(masks.collide(p, q) for p in plan)}
@@ -173,7 +203,8 @@ def group_plans(
             ):
                 continue
             yield fixed + plan, displaced
+            sent = True
+        if sent:
             tried += 1
             if tried >= limit:
                 return
-            break

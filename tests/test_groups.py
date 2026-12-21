@@ -234,3 +234,57 @@ def test_bad_remainder_pose_cannot_be_committed(monkeypatch: pytest.MonkeyPatch)
         before,
         0,
     )
+
+
+def test_second_arrangement_opens_a_contiguous_gap(monkeypatch: pytest.MonkeyPatch) -> None:
+    from plate_packer import groups
+
+    pieces = blocks(4, 6)
+    before = layout((0, 3), (1, 0))
+    border = np.zeros((10, 10), np.uint8)
+    # Both anchors hit the same resident. Centering the arrival strands
+    # two two-column slivers. Flush left leaves one four-column gap.
+    anchors = [Placement(1, 0, 0, 2, 0.0)]
+
+    def options(*args: object) -> dict[tuple[int, ...], list[Placement]]:
+        return {(0,): anchors}
+
+    monkeypatch.setattr(groups, "_options", options)
+    assert consolidate(before, pieces, None, border, group_trials=1) == (before, 0)
+    anchors.append(Placement(1, 0, 0, 0, 0.0))
+    after, drops = consolidate(before, pieces, None, border, group_trials=1)
+    assert drops == 1
+    assert [(p.plate, p.col) for p in after] == [(0, 6), (0, 0)]
+
+
+def test_arrangements_vary_both_movers_without_spending_group_limit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from plate_packer import groups
+
+    pieces = blocks(4, 4, 6, 6)
+    before = layout((0, 3), (1, 3), (2, 0), (2, 6))
+
+    def options(piece: int, *args: object) -> dict[tuple[int, ...], list[Placement]]:
+        plate = piece - 2
+        return {(plate,): [Placement(piece, plate, 0, c, 0.0) for c in (0, 0, 1, 2, 3, 4)]}
+
+    monkeypatch.setattr(groups, "_options", options)
+    plans = list(
+        groups.group_plans(
+            before[:2],
+            before[2:],
+            2,
+            np.zeros((10, 12), np.uint8),
+            pieces,
+            pieces,
+            [False] * 4,
+            None,
+            [40, 40, 60, 60],
+            limit=1,
+        )
+    )
+    positions = [tuple(p.col for p in fixed) for fixed, _ in plans]
+    assert len(set(positions)) == len(positions) == 4
+    assert positions[0] == (0, 0)
+    assert all(c > 0 for c in positions[1])
