@@ -492,6 +492,17 @@ information about resident conflicts. OpenCV correlations guide moves,
 while direct bitwise replay on both
 grids determines acceptance. Keep the last complete legal layout.
 
+### Experiment: Simultaneous pair translations (2026-12-21)
+
+Keep [#24](https://github.com/jaydee829/plate-packer/pull/24) opt-in.
+After eight stalled moves, sample a colliding pair in proportion to
+its weighted overlap across bands. Search up to 12 coarse cells per
+axis for each piece, holding rotations and plate fixed. Score the two
+translations against other residents and use their relative displacement
+to count mutual collisions once. Require both anchors to change and
+the weighted cost to decrease. One Tome seed reduced the best wing
+overlap but left the plate count unchanged. Evidence is inconclusive.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

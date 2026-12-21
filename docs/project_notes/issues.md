@@ -12,6 +12,29 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #24](https://github.com/jaydee829/plate-packer/pull/24) Simultaneous pair relocation
+
+Repeated the #23 comparison with `--feedback-steps 360 --joint` on the
+same 30-piece Tome job. Compared with the saved #23 single-piece runs.
+All four retained 11/8/9/2 after four-band replay at 0.1 mm. No run
+cleared even the first overflow piece. The local
+`benchmark-band-joint.json` contains the four traces (775 s total).
+
+| First piece | Penalties | Best single overlap | Best joint overlap | Accepted / attempted pair moves |
+| --- | --- | ---: | ---: | ---: |
+| Right wing | Adaptive | 723 | 414 | 10 / 19 |
+| Right wing | Fixed | 2,026 | 1,788 | 9 / 26 |
+| Tail | Adaptive | 1,793 | 1,793 | 3 / 30 |
+| Tail | Fixed | 1,800 | 1,783 | 0 / 28 |
+
+Overlap uses the unweighted pixel count defined below. The best wing
+state still had 22 pair and band conflicts, with 312, 42, 60 and 0
+overlapping pixels from lowest to highest band. A pair move can improve
+the weighted score while leaving an invalid intermediate layout. Seed
+0 alone cannot establish a general effect. Attempts consume budget and
+random draws even if rejected, explaining how the fixed tail run could
+change without accepting a pair.
+
 ### 2026-12-21 - [PR #23](https://github.com/jaydee829/plate-packer/pull/23) Iterative band feedback
 
 Ran the #22 Tome command below with `--feedback-steps 360` and a fresh
