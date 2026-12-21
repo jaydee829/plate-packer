@@ -14,6 +14,12 @@ This file tracks work history and ticket references.
 
 ### 2026-12-21 - [PR #20](https://github.com/jaydee829/plate-packer/pull/20) Group ejection on Tome
 
+- Partial reinsertion follow-up at 0da6371 used the same checkpoints and
+  reran consolidation on all 12 candidates. Both pairs failed on the first
+  resident in both orders. No candidate changed. The winner still had the
+  right wing and tail on plate four. Local log in `benchmark-group-partial`.
+  Synthetic tests demonstrate a two-piece remainder shrinking to one.
+
 - Replayed the four-band, 30-piece baseline with `group_trials = 3`, single
   ejections and restarts off. Reused pack checkpoints for 90 evaluations
   and six fine repacks. Tested consolidation on the saved winner first,
