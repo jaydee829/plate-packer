@@ -107,6 +107,11 @@ def main() -> None:
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--plates", type=int, default=3)
     parser.add_argument(
+        "--joint",
+        action="store_true",
+        help="Try simultaneous pair shifts on stalls during feedback repair",
+    )
+    parser.add_argument(
         "--feedback-steps",
         type=int,
         default=0,
@@ -119,6 +124,8 @@ def main() -> None:
         help="Per band, use two solid orders, two full orders, then perturb full area",
     )
     args = parser.parse_args()
+    if args.joint and args.feedback_steps <= 0:
+        parser.error("--joint requires positive --feedback-steps")
     if not args.config.is_file() or min(args.plates, args.trials) < 1:
         parser.error("need an existing config and positive plate and trial counts")
     start = perf_counter()
@@ -175,6 +182,7 @@ def main() -> None:
                 seed=cfg.seed,
                 feedback=enabled,
                 reverse=reverse,
+                joint=args.joint,
             )
             final, error = _replay(fine, baseline, layout, factor, count)
             if error is not None:
@@ -187,6 +195,7 @@ def main() -> None:
                 min(history, key=lambda x: sum(x["overlap"]), default=None),
             )
             result[label] = dict(
+                joint=args.joint,
                 fine_valid=error is None,
                 replay_error=error,
                 sizes=sizes,

@@ -1,6 +1,7 @@
 """Iterative plate repair with penalties for repeated same-height collisions."""
 
 from collections import Counter
+from dataclasses import replace
 from itertools import combinations
 from random import Random
 
@@ -113,6 +114,91 @@ def _move(
     return best
 
 
+def _translations(
+    g: Geometry,
+    p: Placement,
+    neighbors: list[Placement],
+    count: int,
+    penalties: Counter[Key],
+    radius: int,
+) -> np.ndarray:
+    """Score translations against fixed neighbors, including off-plate offsets."""
+    i = p.piece
+    h, w = g.full[i][p.angle].shape
+    shape = (h + 2 * radius, w + 2 * radius)
+    costs = np.zeros((2 * radius + 1, 2 * radius + 1), np.float64)
+    fused = g.fused(i)
+    for q in neighbors:
+        if q.plate != p.plate:
+            continue
+        j = q.piece
+        y, x = q.row - p.row + radius, q.col - p.col + radius
+        hh, ww = g.full[j][q.angle].shape
+        r, c = max(y, 0), max(x, 0)
+        end_r, end_c = min(shape[0], y + hh), min(shape[1], x + ww)
+        if end_r <= r or end_c <= c:
+            continue
+        body = fused and g.fused(j)
+        for k in range(count):
+            bit = 1 << k
+            window = g.plane(j, q.angle, bit, body)[r - y : end_r - y, c - x : end_c - x]
+            if not window.any():
+                continue
+            template = g.plane(i, p.angle, bit, body)
+            if not template.any():
+                continue
+            board = np.zeros(shape, np.uint8)
+            board[r:end_r, c:end_c] = window
+            weight = (8 if k == 0 else 4) + penalties[min(i, j), max(i, j), bit]
+            costs += weight * np.rint(
+                cv2.matchTemplate(board, template.astype(np.uint8), cv2.TM_CCORR)
+            )
+    return costs
+
+
+def _joint_move(
+    g: Geometry,
+    layout: list[Placement],
+    a: Placement,
+    b: Placement,
+    count: int,
+    penalties: Counter[Key],
+    radius: int = 12,
+) -> tuple[Placement, Placement] | None:
+    """Find a strict improvement moving both pieces on their current plate."""
+    others = [p for p in layout if p.piece not in (a.piece, b.piece)]
+
+    def options(p: Placement) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        costs = _translations(g, p, others, count, penalties, radius)
+        full = g.full[p.piece][p.angle]
+        h, w = full.shape
+        y, x = np.indices(costs.shape) - radius
+        r, c = p.row + y, p.col + x
+        valid = (r >= 0) & (c >= 0) & (r + h <= len(g.border)) & (c + w <= g.border.shape[1])
+        if g.border.any():
+            valid[valid] = legal_placement_map(g.border, full)[r[valid], c[valid]]
+        return y[valid], x[valid], costs[valid]
+
+    ay, ax, ac = options(a)
+    by, bx, bc = options(b)
+    # Relative displacement alone determines mutual overlap. One correlation
+    # per active band covers all combinations of the two translation windows.
+    mutual = _translations(g, a, [b], count, penalties, 2 * radius)
+    cost = ac[:, None] + bc + mutual[ay[:, None] - by + 2 * radius, ax[:, None] - bx + 2 * radius]
+    az = (ay == 0) & (ax == 0)
+    bz = (by == 0) & (bx == 0)
+    current = cost[az, bz].item()
+    cost[az, :] = np.inf
+    cost[:, bz] = np.inf
+    u, v = np.unravel_index(cost.argmin(), cost.shape)
+    if cost[u, v] >= current:
+        return None
+    return (
+        replace(a, row=a.row + int(ay[u]), col=a.col + int(ax[u]), contact=0.0),
+        replace(b, row=b.row + int(by[v]), col=b.col + int(bx[v]), contact=0.0),
+    )
+
+
 def repair(
     g: Geometry,
     baseline: list[Placement],
@@ -122,6 +208,7 @@ def repair(
     seed: int,
     feedback: bool = True,
     reverse: bool = False,
+    joint: bool = False,
 ) -> tuple[list[Placement], list[dict]]:
     """Try to empty the final plate, retaining only complete legal improvements.
 
@@ -129,6 +216,7 @@ def repair(
     band and increase penalties for recurring conflicts before relocating
     their endpoints. The step budget and pair penalties carry across
     insertions because the same residents remain on the target plates.
+    Joint trials spend two moves even if no simultaneous shift improves cost.
     """
     bits = (1 << count) - 1
     validate_layout(g, baseline, bits)
@@ -138,7 +226,7 @@ def repair(
     rng = Random(seed)
     ps = {p.piece: p for p in baseline}
     incumbent = baseline
-    history = []
+    history: list[dict] = []
     penalties: Counter[Key] = Counter()
     moves = 0
     overflow = [p for p in baseline if p.plate == last]
@@ -173,9 +261,22 @@ def repair(
                 best, stalled = loss, 0
             else:
                 stalled += 1
-            if feedback and stalled >= 8:
-                _penalize(penalties, errors)
+            if stalled >= 8 and (feedback or joint):
+                if feedback:
+                    _penalize(penalties, errors)
                 stalled = 0
+                if joint and steps - moves >= 2:
+                    weights: Counter[tuple[int, int]] = Counter()
+                    for (a, b, bit), n in errors.items():
+                        weights[a, b] += n * ((8 if bit == 1 else 4) + penalties[a, b, bit])
+                    a, b = rng.choices(list(weights), list(weights.values()))[0]
+                    pair = _joint_move(g, layout, ps[a], ps[b], count, penalties)
+                    history[-1]["joint"] = dict(pieces=[a, b], accepted=pair is not None)
+                    if pair is not None:
+                        ps[a], ps[b] = pair
+                        previous = b
+                    moves += 2
+                    continue
             scores: Counter[int] = Counter()
             for key, n in errors.items():
                 a, b, _ = key

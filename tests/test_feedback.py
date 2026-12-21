@@ -95,3 +95,77 @@ def test_fine_rejection_retains_validated_layout() -> None:
     assert layout == ps
     assert "collision" in error
     assert probe["_replay"](g, ps, ps, 1, 2) == (ps, None)
+
+
+def test_joint_translation_unjams_two_overlapping_dominoes() -> None:
+    from collections import Counter
+
+    from plate_packer.feedback import _joint_move
+
+    m = [{0.0: np.ones((1, 2), np.uint8)} for _ in range(2)]
+    g = Geometry(m, m, m, np.zeros((1, 4), np.uint8))
+    ps = [Placement(i, 0, 0, 1, 0.0) for i in range(2)]
+    # Either domino moving alone still collides at both possible endpoints.
+    result = _joint_move(g, ps, ps[0], ps[1], 1, Counter(), radius=1)
+    assert result is not None
+    assert sorted(p.col for p in result) == [0, 2]
+    validate_layout(g, list(result), 1)
+    g.border[0, 0] = 1
+    assert _joint_move(g, ps, ps[0], ps[1], 1, Counter(), radius=1) is None
+
+
+def test_joint_move_respects_asymmetric_bands_and_fixed_neighbor() -> None:
+    from collections import Counter
+
+    from plate_packer.feedback import _joint_move
+
+    fields = [
+        {0.0: np.array([v], np.uint8)}
+        for v in (
+            [1, 2, 1],
+            [2, 1],
+            [3],
+        )
+    ]
+    full = [{0.0: np.ones_like(f[0.0])} for f in fields]
+    g = Geometry(full, full, fields, np.zeros((1, 6), np.uint8))
+    ps = [Placement(i, 0, 0, c, 0.0) for i, c in enumerate([1, 2, 0])]
+    # At offset +1 both bands collide. At offset 0 or +2 neither does.
+    result = _joint_move(g, ps, ps[0], ps[1], 2, Counter(), radius=2)
+    assert result is not None
+    validate_layout(g, [*result, ps[2]], 3)
+
+
+def test_joint_repair_charges_two_moves_and_preserves_infeasible_baseline() -> None:
+    g, ps = _job(2)
+    result, history = repair(g, ps, 2, steps=11, seed=0, joint=True)
+    assert result == ps
+    assert history[-1]["step"] == 11
+    assert sum("joint" in h for h in history) == 1
+
+
+def test_local_cost_matches_direct_pair_counts_for_fused_and_strict_neighbors() -> None:
+    from collections import Counter
+
+    from plate_packer.feedback import _translations
+
+    fields = [
+        {0.0: np.array(v, np.uint8)} for v in ([[1, 2], [3, 1]], [[2, 3], [1, 2]], [[3, 1, 3]])
+    ]
+    full = [{0.0: np.ones_like(f[0.0])} for f in fields]
+    bodies = [{0.0: f[0.0].copy()} for f in full]
+    for i in (0, 1):
+        bodies[i][0.0][0, 0] = 0
+    g = Geometry(bodies, full, fields, np.zeros((4, 4), np.uint8))
+    p = Placement(0, 0, 1, 1, 0.0)
+    neighbors = [Placement(1, 0, 0, 1, 0.0), Placement(2, 0, 2, 0, 0.0)]
+    penalties = Counter({(0, 1, 2): 5, (0, 2, 1): 2})
+    costs = _translations(g, p, neighbors, 2, penalties, 1)
+    for row, col in np.ndindex(costs.shape):
+        errors = conflicts(g, [Placement(0, 0, row, col, 0.0), *neighbors], 2)
+        expected = sum(
+            n * ((8 if key[2] == 1 else 4) + penalties[key])
+            for key, n in errors.items()
+            if key[0] == 0
+        )
+        assert costs[row, col] == expected
