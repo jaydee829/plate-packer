@@ -79,6 +79,13 @@ This file tracks important project configuration, constants, and environment det
   pure greedy output (budget-0 paths skip it) — the slack it exploits lives in
   realized-coarse candidates.
 
+## Constructive search (2026-12-21, ADR-022)
+- Select `minimum_length` or `minimum_length_contact` in `packing.placement`.
+- Positive `jostle_passes` or `partial_beam_width` replaces coarse ILS.
+  `beam` still limits the orders sent to fine refinement.
+- `overlap_trials` limits repair moves after inserting the spill on earlier
+  plates. All three counts default to zero.
+
 ## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
 - `packing.z_bands` (2026-12-20, default 1, max 16) enables job-wide Z bands
   above 1. Uses existing spacing in XY and Z. No footprint cache migration.

@@ -93,3 +93,46 @@ the mesh, angle and working resolution.
 |-----|------|---------|-------------|---------|
 | `footprints_dir` | path | `footprints` | — | Content-addressed footprint cache (shared with stl_curator, ADR-009). |
 | `output_dir` | path | `plates` | — | Where `plate_NN.stl` and `report.txt` land. |
+
+## Trying the search stages
+
+Start from an existing configuration and change one setting at a time.
+These options belong under `[packing]`.
+
+```toml
+placement = "minimum_length_contact"
+jostle_passes = 6
+partial_beam_width = 2
+overlap_trials = 8
+```
+
+1. **Placement.** Set only `placement` to compare a new rule under the
+   existing iterated local search (ILS). Both length rules optimize the
+   incoming piece's right edge on the first plate where it fits.
+2. **Jostle.** A positive pass limit replaces ILS with alternating repacks.
+   Each pass reads the previous layout from the opposite edge, starting with
+   the last plate. It tries to use the entire arrangement to choose the next
+   insertion order.
+3. **Partial beam.** Start with the best coarse order so far. Try either of
+   the next two unplaced pieces at each step. Retain partial layouts with
+   fewer plates, then less estimated waste to the left of the occupied
+   right edges. The estimate subtracts summed packing area and may be
+   negative with overlapping projections. An interrupted beam is discarded.
+4. **Overlap repair.** On the fine winner, try to close the last plate.
+   Place all its pieces at low-conflict positions on earlier plates, then
+   move conflicting pieces up to the trial limit. Border violations are
+   forbidden. If any collision remains, keep the original winner.
+
+A positive CLI budget is required for stages 2–4. Jostle and partial beam
+share that budget. When either is enabled the ILS settings for patience,
+restarts and straggler moves do not apply. Both stages can be used alone.
+The seed always receives fine refinement. Complete constructive candidates
+compete by plate count, then fitness. The existing `beam` limits fine
+refinement independently of the partial beam width.
+
+The time limit is checked between Jostle passes and between partial
+insertions. Fine refinement, consolidation and overlap repair can extend
+elapsed time beyond it. Overlap repair can also follow ordinary ILS.
+The initial insertion of all last-plate pieces does not consume repair moves.
+Use a small trial limit first. The report separates consolidation drops
+from overlap repair drops.

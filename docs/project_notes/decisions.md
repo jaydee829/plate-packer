@@ -478,6 +478,30 @@ their geometry occupies different heights.
   remains a search metric and can exceed one. Export preserves Z. The
   existing merged-shadow check alone cannot prove 3D clearance.
 
+### ADR-022: Constructive search and bounded overlap repair (2026-12-21)
+
+Greedy contact scoring can fragment useful space. Test these stages separately.
+All are opt-in. Keep the same rotation set, full boundary, raft and height rules.
+
+- Minimize the incoming piece's right edge across rotations on the first
+  feasible plate. Optionally use contact and nesting to break ties.
+- Adapt [Jostle](https://doi.org/10.1016/j.ijpe.2017.09.014) to first-fit
+  plates. Read the last-opened plate first. Reflect every raster and restore
+  original coordinates for reverse passes. Keep direction with each order.
+- Branch on the next two unplaced pieces. Keep only a bounded number of
+  partial layouts, using a projected area estimate of waste. PackingSolver's
+  [irregular tree search](https://fontanf.github.io/packingsolver/internals/irregular/tree_search.html)
+  works with planar geometry. Its Python package requires 3.12 or later.
+  Use the standard library heap with our own raster legality checks for
+  height bands, raft exceptions and Python 3.11 support.
+- Constructive modes replace the coarse ILS loop. The seed still receives
+  fine refinement. Only completed orders compete, by plate count and then
+  fitness. Reverse candidates are replayed in the same direction.
+- Inspired by [overlap minimization for irregular bins](https://doi.org/10.1016/j.cor.2021.105550),
+  attempt to remove one plate from the fine winner. Permit temporary conflicts
+  only on scratch state. Commit only after direct border and occupancy checks.
+  This pass runs outside the coarse budget, so keep the default at zero.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal
