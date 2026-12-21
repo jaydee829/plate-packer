@@ -12,10 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
-### 2026-12-21 - Independent height bands on the 30-piece Tome set
+### 2026-12-21 - [PR #22](https://github.com/jaydee829/plate-packer/pull/22) Independent height bands on the 30-piece Tome set
 
 Replayed the four-band baseline from #18 on 0abd19c with 28 fixed
-residents on plates 1–3. Neither the Armaros right wing nor its tail
+residents on plates 1–3. Each overflow piece had zero legal poses
+with all four bands enforced together. Neither the Armaros right wing nor its tail
 had a legal pose even when checking only the bottom band. Checking
 only the second band also blocked both. A repair must open space in
 both bands at the same pose for each new piece.
@@ -52,8 +53,11 @@ winner produced ten in each lower band. Those last two layouts
 concentrate a subset on one plate, so raw counts across rows are
 not directly comparable. Independent layouts are diagnostic only.
 
-Reproduce with the saved baseline JSON, its original STL paths and
-current footprint cache. Use a fresh output path. The run took 562 s
+The local `benchmark-4/` directory comes from the four-band run in
+[#18](https://github.com/jaydee829/plate-packer/pull/18), described below.
+Its config, layout, footprint cache and licensed Tome STLs are outside Git.
+Reproduction requires those artifacts, with the original files accessible
+at the paths in the layout. Use a fresh output path. The run took 562 s
 including input preparation and the insertion scans.
 
 ```text

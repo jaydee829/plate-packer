@@ -29,9 +29,7 @@ from plate_packer.loading import conservative_downsample, prepare_mask
 from plate_packer.packer import Placement
 
 
-def _prepare(
-    files: list[Path], cfg: PackConfig, cache: Path, cuts: np.ndarray
-) -> tuple[Geometry, Geometry, int]:
+def _borders(cfg: PackConfig) -> tuple[np.ndarray, np.ndarray, int]:
     res = cfg.working_res_mm
     factor = round(cfg.coarse_res_mm / res)
     border = np.zeros((round(cfg.plate_mm[1] / res), round(cfg.plate_mm[0] / res)), np.uint8)
@@ -42,6 +40,14 @@ def _prepare(
     coarse = conservative_downsample(border, factor)
     coarse[len(border) // factor :, :] = 1
     coarse[:, border.shape[1] // factor :] = 1
+    return border, coarse, factor
+
+
+def _prepare(
+    files: list[Path], cfg: PackConfig, cache: Path, cuts: np.ndarray
+) -> tuple[Geometry, Geometry, int]:
+    res = cfg.working_res_mm
+    border, coarse, factor = _borders(cfg)
     bodies, fulls, angles, fields = [], [], [], []
     for path in files:
         sha = file_sha256(path)
@@ -87,7 +93,12 @@ def main() -> None:
     for name in ("layout", "config", "footprints-dir", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--plates", type=int, default=3)
-    parser.add_argument("--trials", type=int, default=12)
+    parser.add_argument(
+        "--trials",
+        type=int,
+        default=12,
+        help="Per band, use two solid orders, two full orders, then perturb full area",
+    )
     args = parser.parse_args()
     if not args.config.is_file() or min(args.plates, args.trials) < 1:
         parser.error("need an existing config and positive plate and trial counts")

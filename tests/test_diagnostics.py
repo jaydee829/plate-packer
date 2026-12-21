@@ -73,3 +73,38 @@ def test_replay_rejects_overhang_and_duplicate_piece() -> None:
         validate_layout(g, [p, p], 3)
     with pytest.raises(ValueError):
         validate_layout(g, [p, Placement(1, 0, 0, 1, 0.0)], 3)
+
+
+def test_replay_enforces_selected_bits_and_raft_fusion() -> None:
+    from plate_packer.diagnostics import validate_layout
+
+    g = geometry()
+    ps = [Placement(i, 0, 0, 0, 0.0) for i in range(2)]
+    validate_layout(g, ps, 3)
+    g.bodies[0] = g.full[0]
+    validate_layout(g, ps, 2)
+    with pytest.raises(ValueError, match="collision"):
+        validate_layout(g, ps, 3)
+
+
+def test_probe_scales_two_coarse_placements_and_blocks_partial_cells() -> None:
+    from pathlib import Path
+    from runpy import run_path
+
+    from plate_packer.config import PackConfig
+    from plate_packer.diagnostics import validate_layout
+
+    probe = run_path(str(Path(__file__).resolve().parents[1] / "tools" / "probe_bands.py"))
+    cfg = PackConfig(plate_mm=(9.0, 5.0), working_res_mm=1.0, coarse_res_mm=2.0)
+    border, coarse, factor = probe["_borders"](cfg)
+    assert factor == 2
+    assert coarse.shape == (3, 5)
+    assert coarse[-1].all() and coarse[:, -1].all()
+    square = np.ones((4, 4), np.uint8)
+    b, bc, f, fc, z, zc = probe["_prerotate_paired"](
+        [square] * 2, [square] * 2, [[0.0]] * 2, factor, [square] * 2
+    )
+    ps = solve_band(Geometry(bc, fc, zc, coarse), 1, [[0, 1]])
+    fine = probe["_scale_placements"](ps, factor)
+    assert [(p.plate, p.row, p.col) for p in fine] == [(0, 0, 0), (0, 0, 4)]
+    validate_layout(Geometry(b, f, z, border), fine, 1)
