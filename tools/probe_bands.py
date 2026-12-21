@@ -4,6 +4,7 @@ import argparse
 import json
 import math
 from dataclasses import asdict, replace
+from itertools import product
 from pathlib import Path
 from time import perf_counter
 
@@ -149,10 +150,18 @@ def main() -> None:
         if any(p.row % factor or p.col % factor for p in baseline):
             parser.error("repair requires coarse-aligned placements")
         initial = [replace(p, row=p.row // factor, col=p.col // factor) for p in baseline]
-        for enabled in (True, False):
+        for reverse, enabled in product((False, True), (True, False)):
             label = "adaptive" if enabled else "fixed"
+            if reverse:
+                label += "_reverse"
             layout, history = repair(
-                coarse, initial, count, steps=args.feedback_steps, seed=cfg.seed, feedback=enabled
+                coarse,
+                initial,
+                count,
+                steps=args.feedback_steps,
+                seed=cfg.seed,
+                feedback=enabled,
+                reverse=reverse,
             )
             final = _scale_placements(layout, factor)
             validate_layout(fine, final, (1 << count) - 1)

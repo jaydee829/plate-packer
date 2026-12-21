@@ -80,7 +80,7 @@ def _move(
                     continue
                 if (bit, body) not in boards:
                     boards[bit, body] = np.zeros(g.border.shape, np.float32)
-                weight = (2 if k == 0 else 1) + penalties[min(i, j), max(i, j), bit]
+                weight = (8 if k == 0 else 4) + penalties[min(i, j), max(i, j), bit]
                 boards[bit, body][q.row : q.row + h, q.col : q.col + w] += weight * mask
         for angle in angles:
             full = g.full[i][angle]
@@ -117,6 +117,7 @@ def repair(
     steps: int,
     seed: int,
     feedback: bool = True,
+    reverse: bool = False,
 ) -> tuple[list[Placement], list[dict]]:
     """Try to empty the final plate, retaining only complete legal improvements.
 
@@ -135,7 +136,10 @@ def repair(
     history = []
     penalties: Counter[Key] = Counter()
     moves = 0
-    for incoming in sorted((p for p in baseline if p.plate == last), key=lambda p: p.piece):
+    overflow = [p for p in baseline if p.plate == last]
+    for incoming in sorted(overflow, key=lambda p: p.piece, reverse=reverse):
+        best = float("inf")
+        stalled = 0
         i = incoming.piece
         ps[i] = _move(g, list(ps.values()), incoming, last, 1, penalties, rng, True)
         previous = i
@@ -154,11 +158,20 @@ def repair(
                 break
             if moves >= steps:
                 return incumbent, history
+            # Let ordinary descent run before changing a single pair's price.
+            # Penalizing every active pair can swamp the original band weights.
+            loss = sum(overlap) + overlap[0]
+            if loss < best:
+                best, stalled = loss, 0
+            else:
+                stalled += 1
+            if feedback and stalled >= 8:
+                key = max(errors, key=lambda k: errors[k] / (1 + penalties[k]))
+                penalties[key] = min(8, penalties[key] + 1)
+                stalled = 0
             scores: Counter[int] = Counter()
             for key, n in errors.items():
                 a, b, _ = key
-                if feedback:
-                    penalties[key] += 2
                 scores[a] += n
                 scores[b] += n
             candidates = [j for j in scores if j != previous]

@@ -49,6 +49,17 @@ def test_repeated_conflict_changes_preferred_anchor_only_with_feedback() -> None
     # The left slot costs one upper pixel and the right costs two weighted
     # lower pixels. Repeated upper collisions should reverse that preference.
     for adaptive in (True, False):
-        result, history = repair(g, ps, 2, steps=2, seed=0, feedback=adaptive)
-        assert history[-1]["overlap"] == ([1, 0] if adaptive else [0, 1])
+        result, history = repair(g, ps, 2, steps=60, seed=0, feedback=adaptive)
+        assert all(h["overlap"] == [0, 1] for h in history[:9])
+        assert any(h["overlap"] == [1, 0] for h in history) == adaptive
         assert result == ps
+
+
+def test_failed_second_insertion_keeps_first_improvement() -> None:
+    m = [{0.0: np.ones((1, 1), np.uint8)} for _ in range(3)]
+    g = Geometry(m, m, m, np.zeros((1, 2), np.uint8))
+    ps = [Placement(0, 0, 0, 0, 0.0), Placement(1, 1, 0, 0, 0.0), Placement(2, 1, 0, 1, 0.0)]
+    result, history = repair(g, ps, 2, steps=3, seed=0, reverse=True)
+    assert history[0]["incoming"] == 2
+    assert [p.plate for p in result] == [0, 1, 0]
+    validate_layout(g, result, 3)
