@@ -6,7 +6,13 @@ from heapq import nsmallest
 import numpy as np
 
 from plate_packer.bands import BandPlate, Variants
-from plate_packer.packer import Placement, _best_spot, _best_spot_bounded, contact_ring
+from plate_packer.packer import (
+    Placement,
+    _best_spot,
+    _best_spot_bounded,
+    _chooser_flag,
+    contact_ring,
+)
 
 Plan = tuple[Placement, ...]
 
@@ -53,7 +59,7 @@ def partial_beam(
     def extend(plan: Plan, i: int) -> Placement:
         rings = (
             {a: contact_ring(m) for a, m in prerotated[i].items()}
-            if getattr(choose, "uses_contact", False)
+            if _chooser_flag(choose, "uses_contact")
             else None
         )
         # Only one scratch plate is live per insertion. Keeping grids in beam

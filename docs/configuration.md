@@ -124,8 +124,9 @@ overlap_trials = 8
    forbidden. If any collision remains, keep the original winner.
 
 A positive CLI budget is required for stages 2–4. Jostle and partial beam
-share that budget. When either is enabled the ILS settings for patience,
-restarts and straggler moves do not apply. Both stages can be used alone.
+share that budget. When either is enabled the ILS settings `patience`,
+`min_improvement`, `restarts` and `straggler_moves` do not apply. Single
+ejections remain available during consolidation. Both stages can be used alone.
 The seed always receives fine refinement. Complete constructive candidates
 compete by plate count, then fitness. The existing `beam` limits fine
 refinement independently of the partial beam width.
@@ -139,5 +140,8 @@ or repair move can scan every rotation on all P − 1 target plates. With
 T trials that means up to (L + T) × (P − 1) plate searches. Each rotation
 can require two correlations per height band for fused pieces, plus a
 border check. There is no wall-clock cutoff during this pass.
+On the 30-piece four-band Tome set, inserting the spill and attempting
+eight repairs took 98–99 seconds total (about 12 seconds per move including
+setup). Neither tested layout lost a plate. Runtime varies with the job.
 Use a small trial limit first. The report separates consolidation drops
 from overlap repair drops.

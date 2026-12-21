@@ -1,6 +1,7 @@
 """Greedy plate packing: FFT-correlation legality, pluggable placement, spillover."""
 
 from dataclasses import dataclass
+from functools import partial
 
 import cv2
 import numpy as np
@@ -77,7 +78,7 @@ def pack(
         prerotated = [{a: rotate_mask(p, a)[0] for a in angles} for p in pieces]
     rings = (
         [{a: contact_ring(m) for a, m in variants.items()} for variants in prerotated]
-        if getattr(choose, "uses_contact", False)
+        if _chooser_flag(choose, "uses_contact")
         else None
     )
 
@@ -445,7 +446,7 @@ def consolidate(
         for p in movers:
             rings = (
                 {a: contact_ring(m) for a, m in prerotated[p.piece].items()}
-                if getattr(choose, "uses_contact", False)
+                if _chooser_flag(choose, "uses_contact")
                 else None
             )
             target = plate_idx = None
@@ -716,6 +717,15 @@ def minimum_length_contact(legal: np.ndarray, contact: np.ndarray) -> tuple[int,
 
 
 minimum_length_contact.uses_contact = True  # ty: ignore[missing-attribute]
+minimum_length.uses_length = True  # ty: ignore[missing-attribute]
+minimum_length_contact.uses_length = True  # ty: ignore[missing-attribute]
+
+
+def _chooser_flag(choose: object, name: str) -> bool:
+    # functools.wraps copies function attributes, but partial does not.
+    while isinstance(choose, partial):
+        choose = choose.func
+    return bool(getattr(choose, name, False))
 
 
 def _placement_key(
@@ -724,7 +734,7 @@ def _placement_key(
     row, col = anchor
     # Within a rotation width is constant. Across rotations the full outline
     # determines the right edge, even when the collision body is narrower.
-    length = col + width if choose is minimum_length or choose is minimum_length_contact else 0
+    length = col + width if _chooser_flag(choose, "uses_length") else 0
     return length, -score, row, col
 
 

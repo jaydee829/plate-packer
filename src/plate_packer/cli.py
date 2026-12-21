@@ -404,7 +404,8 @@ def pack_command(
         )
         if cfg.jostle_passes or cfg.partial_beam_width:
             improve_line += (
-                f"\nJostle passes {res_improve.jostle_passes}/{cfg.jostle_passes}, "
+                "\nConstructive search (ILS inactive). "
+                f"Jostle passes {res_improve.jostle_passes}/{cfg.jostle_passes}, "
                 f"partial beam completed orders {res_improve.partial_orders}"
             )
             if cfg.partial_beam_width and not res_improve.partial_orders:

@@ -36,3 +36,14 @@ def test_contact_only_breaks_length_ties() -> None:
     scores = np.array([[100, 10, 20], [1, 10, 20], [2, 10, 20]])
     assert CHOOSERS["minimum_length"](legal, scores) == (1, 0)
     assert CHOOSERS["minimum_length_contact"](legal, scores) == (2, 0)
+
+
+@pytest.mark.parametrize("mode", ["minimum_length", "minimum_length_contact"])
+def test_partially_applied_chooser_preserves_rotation_ranking(mode: str) -> None:
+    from functools import partial
+
+    bar = np.ones((1, 4), np.uint8)
+    opts = [{0.0: bar, 90.0: bar.T}]
+    result = pack([bar], (6, 7), prerotated=opts, choose=partial(CHOOSERS[mode]))
+    assert result[0].angle == 90
+    assert (result[0].contact > 0) == (mode == "minimum_length_contact")
