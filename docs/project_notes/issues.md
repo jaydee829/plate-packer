@@ -12,7 +12,7 @@ This file tracks work history and ticket references.
 
 ## Log
 
-### 2026-12-21 - Tome with four Z bands and single-resident ejections
+### 2026-12-21 - [PR #19](https://github.com/jaydee829/plate-packer/pull/19) Tome with four Z bands and single-resident ejections
 
 At 120122e after [#17](https://github.com/jaydee829/plate-packer/pull/17)
 and [#18](https://github.com/jaydee829/plate-packer/pull/18), the same
@@ -25,6 +25,12 @@ Restarts stayed off. Each search considered 12 fine layouts.
 | Prior four-band baseline | 90 | 0 | 4 | 2 | 0.3220 |
 | Timed search | 53 | 291 | 4 | 5 | 0.3141 |
 | Replay through patience | 90 | 296 | 4 | 2 | 0.3220 |
+
+Plate count comes first. At equal counts, higher Falkenauer fitness (mean
+squared fill) wins. The timed layout ranked lower and left five pieces on
+plate 4 instead of two. Only the replay matched the baseline search depth.
+Local benchmark folders `benchmark-4-eject` and `benchmark-4-eject-matched`
+contain `run.log`, `check.log` and JSON checkpoints outside the repository.
 
 Memory pressure limited the timed search to 53 evaluations in the 2700 s
 coarse budget. Packing and reporting took 5h 14m 41s including memory waits,
