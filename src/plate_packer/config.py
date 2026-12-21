@@ -110,8 +110,9 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError("packing.min_improvement must be >= 0")
     if cfg.patience < 1:
         raise ValueError("packing.patience must be >= 1")
-    if cfg.placement not in ("contact", "bottom_left"):
-        raise ValueError('packing.placement must be "contact" or "bottom_left"')
+    placements = ("contact", "bottom_left", "minimum_length", "minimum_length_contact")
+    if cfg.placement not in placements:
+        raise ValueError(f"packing.placement must be one of {placements}")
     ratio = cfg.coarse_res_mm / cfg.working_res_mm
     if cfg.coarse_res_mm < cfg.working_res_mm or abs(ratio - round(ratio)) > RES_RATIO_TOL:
         raise ValueError(

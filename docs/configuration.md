@@ -37,7 +37,7 @@ from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 | `min_improvement` | float | `0.005` | >= 0 | Cumulative coarse-fitness gain that resets the stall marker; smaller values make the search more patient with slow progress. |
 | `patience` | int | `30` | >= 1 | Coarse evaluations without `min_improvement` gain before the search stalls. With `restarts > 0` the stall triggers a restart instead of stopping, so patience is per-epoch (ADR-018). |
 | `seed` | int | `0` | — | RNG seed for the ordering search. Deterministic per seed when the stall stop fires before the budget (see key_facts.md). |
-| `placement` | str | `"contact"` | `"contact"` or `"bottom_left"` | Placement heuristic: highest-contact anchor, or lowest-then-leftmost. |
+| `placement` | str | `"contact"` | `"contact"`, `"bottom_left"`, `"minimum_length"`, `"minimum_length_contact"` | Choose maximum contact, bottom-left, or the smallest right edge across legal anchors and rotations on the first feasible plate. The last mode breaks length ties by contact (including the nesting blend when enabled). Remaining ties favor the lowest row, then the leftmost column. |
 | `coarse_res_mm` | float | `0.4` | integer multiple of `working_res_mm`, >= it | Resolution of the coarse search raster. Coarse masks are conservative supersets, so coarse-legal implies fine-legal (ADR-012). |
 | `beam` | int | `5` | >= 1 | Number of best distinct orderings re-packed at fine resolution after the coarse search. |
 | `angle_cap` | int | `12` | >= 1 | Maximum shape-aware rotation candidates per piece (ADR-012). |
