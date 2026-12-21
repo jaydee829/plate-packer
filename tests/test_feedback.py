@@ -1,6 +1,7 @@
 """Check that band feedback repairs never promote a relaxed placement."""
 
 import numpy as np
+import pytest
 
 from plate_packer.diagnostics import Geometry, validate_layout
 from plate_packer.feedback import conflicts, repair
@@ -22,6 +23,7 @@ def test_unavoidable_upper_conflict_keeps_incumbent() -> None:
     result, history = repair(g, ps, 2, steps=4, seed=0)
     assert result == ps
     assert history[0]["overlap"] == [0, 1]
+    assert all(sum(h["overlap"]) > 0 for h in history)
 
 
 def test_feedback_moves_resident_to_clear_upper_band() -> None:
@@ -63,3 +65,20 @@ def test_failed_second_insertion_keeps_first_improvement() -> None:
     assert history[0]["incoming"] == 2
     assert [p.plate for p in result] == [0, 1, 0]
     validate_layout(g, result, 3)
+
+
+def test_missing_anchor_preserves_baseline(monkeypatch: pytest.MonkeyPatch) -> None:
+    g, ps = _job(2)
+    monkeypatch.setattr("plate_packer.feedback._move", lambda *args: None)
+    assert repair(g, ps, 2, steps=3, seed=0) == (ps, [])
+
+
+def test_stalled_price_cannot_grow_indefinitely() -> None:
+    from collections import Counter
+
+    from plate_packer.feedback import Key, _penalize
+
+    prices: Counter[Key] = Counter()
+    for _ in range(100):
+        _penalize(prices, {(0, 1, 2): 100})
+    assert prices[(0, 1, 2)] == 8

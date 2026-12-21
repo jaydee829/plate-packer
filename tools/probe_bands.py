@@ -166,7 +166,12 @@ def main() -> None:
             final = _scale_placements(layout, factor)
             validate_layout(fine, final, (1 << count) - 1)
             sizes = np.bincount([p.plate for p in final]).tolist()
-            print(label, sizes, history[-1], min(history, key=lambda x: sum(x["overlap"])))
+            print(
+                label,
+                sizes,
+                history[-1] if history else None,
+                min(history, key=lambda x: sum(x["overlap"]), default=None),
+            )
             result[label] = dict(
                 sizes=sizes,
                 history=history,

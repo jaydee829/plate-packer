@@ -11,6 +11,12 @@ from plate_packer.diagnostics import Geometry, validate_layout
 from plate_packer.packer import Placement, legal_placement_map
 
 Key = tuple[int, int, int]
+MAX_PENALTY = 8
+
+
+def _penalize(penalties: Counter[Key], errors: dict[Key, int]) -> None:
+    key = max(errors, key=lambda k: errors[k] / (1 + penalties[k]))
+    penalties[key] = min(MAX_PENALTY, penalties[key] + 1)
 
 
 def conflicts(g: Geometry, ps: list[Placement], count: int) -> dict[Key, int]:
@@ -49,7 +55,7 @@ def _move(
     penalties: Counter[Key],
     rng: Random,
     initial: bool,
-) -> Placement:
+) -> Placement | None:
     i = p.piece
     angles = list(g.full[i])
     rng.shuffle(angles)
@@ -104,8 +110,6 @@ def _move(
                 minimum = value
                 if value == 0:
                     return best
-    if best is None:
-        raise ValueError("no in-bounds placement")
     return best
 
 
@@ -141,7 +145,10 @@ def repair(
         best = float("inf")
         stalled = 0
         i = incoming.piece
-        ps[i] = _move(g, list(ps.values()), incoming, last, 1, penalties, rng, True)
+        candidate = _move(g, list(ps.values()), incoming, last, 1, penalties, rng, True)
+        if candidate is None:
+            return incumbent, history
+        ps[i] = candidate
         previous = i
         while True:
             layout = list(ps.values())
@@ -166,8 +173,7 @@ def repair(
             else:
                 stalled += 1
             if feedback and stalled >= 8:
-                key = max(errors, key=lambda k: errors[k] / (1 + penalties[k]))
-                penalties[key] = min(8, penalties[key] + 1)
+                _penalize(penalties, errors)
                 stalled = 0
             scores: Counter[int] = Counter()
             for key, n in errors.items():
@@ -176,7 +182,10 @@ def repair(
                 scores[b] += n
             candidates = [j for j in scores if j != previous]
             j = rng.choices(candidates, [scores[c] for c in candidates])[0]
-            ps[j] = _move(g, layout, ps[j], last, count, penalties, rng, False)
+            candidate = _move(g, layout, ps[j], last, count, penalties, rng, False)
+            if candidate is None:
+                return incumbent, history
+            ps[j] = candidate
             previous = j
             moves += 1
     return incumbent, history
