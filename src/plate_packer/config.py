@@ -30,6 +30,7 @@ class PackConfig:
     edge_contact_weight: float = 1.0
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
+    group_trials: int = 0  # Caps groups per round. The coarse time budget excludes retries.
     ejection_trials: int = 0  # Each retry adds fine packing work outside the search budget.
     z_bands: int = 1
     restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
@@ -71,6 +72,7 @@ def load_config(path: Path | None = None) -> PackConfig:
         ),
         nest_alpha=float(packing.get("nest_alpha", PackConfig.nest_alpha)),
         consolidate=bool(packing.get("consolidate", PackConfig.consolidate)),
+        group_trials=packing.get("group_trials", PackConfig.group_trials),
         ejection_trials=packing.get("ejection_trials", PackConfig.ejection_trials),
         z_bands=packing.get("z_bands", PackConfig.z_bands),
         restarts=packing.get("restarts", PackConfig.restarts),
@@ -130,6 +132,10 @@ def _validate(cfg: PackConfig) -> None:
     if not (0.0 <= cfg.nest_alpha <= 1.0):
         raise ValueError("packing.nest_alpha must be in [0, 1]")
     # int() would silently enable costly retries for TOML true or truncate a float.
+    if type(cfg.group_trials) is not int or cfg.group_trials < 0:
+        raise ValueError(
+            f"packing.group_trials must be a nonnegative integer, got {cfg.group_trials!r}"
+        )
     if type(cfg.ejection_trials) is not int or cfg.ejection_trials < 0:
         raise ValueError(
             f"packing.ejection_trials must be a nonnegative integer, got {cfg.ejection_trials!r}"

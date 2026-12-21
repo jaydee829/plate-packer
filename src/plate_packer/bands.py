@@ -85,6 +85,10 @@ def band_legal(plate: np.ndarray, piece: np.ndarray) -> np.ndarray:
     return irfft2(spectrum, shape)[: h - ph + 1, : w - pw + 1] < 0.5
 
 
+class BandCollision(ValueError):
+    """A placement conflicts with geometry already on the banded plate."""
+
+
 class BandPlate:
     """Keep full occupancy for strict pairs and body occupancy for raft fusion."""
 
@@ -100,11 +104,11 @@ class BandPlate:
             # Treat OpenCV's 255 and NumPy's 1 alike without shifting band bits.
             solid = field * (body != 0)
             if (self.strict[region] & field).any() or (self.bodies[region] & solid).any():
-                raise ValueError("Z band collision with a fused piece")
+                raise BandCollision("Z band collision with a fused piece")
             self.bodies[region] |= solid
         else:
             if (self.all_full[region] & field).any():
-                raise ValueError("Z band collision with a strict piece")
+                raise BandCollision("Z band collision with a strict piece")
             self.strict[region] |= field
         self.all_full[region] |= field
 

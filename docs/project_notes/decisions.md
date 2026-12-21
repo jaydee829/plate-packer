@@ -486,3 +486,33 @@ their geometry occupies different heights.
 - ADRs are lightweight and historical — keep all of them.
 - Find decisions about a topic with
   `Grep(pattern="^### ADR-", path="docs/project_notes/decisions.md")` or a keyword search.
+
+### ADR-021: Opt-in group ejection (2026-12-21)
+
+The four-band Tome replay never reached reinsertion under ADR-019.
+Search for joint placements first and identify the union of their blockers.
+Keep at most two blockers and rank by count, total full area, largest full
+area and stable piece IDs. Area approximates reinsertion difficulty.
+Pool band bits after placing residents on the plate grid. Sample candidate
+anchors at a stride of max(1, longest plate dimension in pixels divided by
+128, rounded down). Retain up to six anchors per blocker set per piece and
+four partial plans per set. Recheck geometry at fine resolution under ADR-020
+and rebuild occupancy for each reinsertion order under ADR-019. Bound the
+number of distinct groups separately from single ejections. Default to zero
+because these extra searches run outside the coarse budget.
+
+**Amended 2026-12-21.** When only one of two residents fits back, reuse
+the other's legal anchor on the emptied final plate. Prefer a full drop
+in either order or a later group. Otherwise accept only strict improvements
+in plate count, final piece count, final summed packing area, then fitness.
+Use this same ordering across fine candidates when group trials are enabled.
+These quantities depend only on piece assignments, so strict improvements
+cannot cycle. Recompute fitness even if the plate count stays unchanged.
+
+**Multiple arrangements, 2026-12-21.** A different anchor can turn
+fragmented free space into a gap large enough for a resident. Keep the
+first compatible plan per blocker set and select up to three more by
+maximizing distance to the nearest retained plan. Compare the number of
+changed poses first, then summed Manhattan distance between anchors.
+Deduplicate joint placements and count each blocker set once regardless
+of the number of arrangements or reinsertion orders attempted.

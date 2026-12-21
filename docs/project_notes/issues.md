@@ -12,6 +12,40 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #20](https://github.com/jaydee829/plate-packer/pull/20) Group ejection on Tome
+
+- Multiple arrangements at bb6a243. Replayed all 12 saved candidates with
+  four bands, three groups per round, single ejections and restarts off.
+  Only candidate 4 yielded plans. The two pairs had three and four distinct
+  arrangements respectively. All 14 reinsertion orders failed on the first
+  resident. All placements, winner transforms and raft cuts matched the
+  previous replay. Four plates, two pieces on the last, 0.3220 fitness.
+- Local log in `benchmark-group-arrangements`. The five extra arrangements
+  took 365 s in reinsertion. Replay through layout capture took 1047 s
+  compared with 641 s previously. Both exclude the original packing search
+  and STL export. The earlier replay also reconstructed the candidate list
+  from cached packs. These timings do not measure a fresh search.
+
+- Partial reinsertion follow-up at 0da6371 used the same checkpoints and
+  reran consolidation on all 12 candidates. Both pairs failed on the first
+  resident in both orders. No candidate changed. The winner still had the
+  right wing and tail on plate four. Local log in `benchmark-group-partial`.
+  Synthetic tests demonstrate a two-piece remainder shrinking to one.
+
+- Replayed the four-band, 30-piece baseline with `group_trials = 3`, single
+  ejections and restarts off. Reused pack checkpoints for 90 evaluations
+  and six fine repacks. Tested consolidation on the saved winner first,
+  then the other 11 candidates. Replay time excludes the original search.
+- Only the winner yielded qualifying groups. Moving the Kabeiroth pose 2
+  body with either the Armaros left wing or the Vanguard pose 1 model
+  made room for the right wing and tail. A repeat with the occupancy guard
+  confirmed zero residents reinserted in all four orders. Each group used
+  one joint placement. Other placements may give different results.
+- Four plates, 0.3220 fitness, two pieces on plate four. The final placements,
+  transforms and raft cuts matched the previously verified export. No new
+  STL export. Local logs are in `benchmark-groups`, `benchmark-groups-full`
+  and `benchmark-groups-check`. Leave group ejection disabled by default.
+
 ### 2026-12-21 - [PR #19](https://github.com/jaydee829/plate-packer/pull/19) Tome with four Z bands and single-resident ejections
 
 At 120122e after [#17](https://github.com/jaydee829/plate-packer/pull/17)

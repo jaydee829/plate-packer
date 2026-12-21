@@ -350,6 +350,10 @@ def pack_command(
             export_parts.append((path.name, len(triangles), raft_cut))
             del triangles
     budget_s = cfg.improve_budget_s if budget is None else budget
+    if cfg.group_trials and (not cfg.consolidate or budget_s <= 0):
+        typer.echo(
+            "group_trials inactive. Enable consolidation and use a positive budget.", err=True
+        )
     if cfg.ejection_trials and (not cfg.consolidate or budget_s <= 0):
         typer.echo(
             "ejection_trials inactive. Enable consolidation and use a positive budget.", err=True
@@ -377,6 +381,7 @@ def pack_command(
                 edge_contact_weight=cfg.edge_contact_weight,
                 nest_alpha=cfg.nest_alpha,
                 consolidate=cfg.consolidate,
+                group_trials=cfg.group_trials,
                 ejection_trials=cfg.ejection_trials,
                 band_fields=band_fields,
                 restarts=cfg.restarts,

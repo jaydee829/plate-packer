@@ -16,6 +16,7 @@ from plate_packer.packer import (
     Placement,
     _fits,
     contact_first,
+    group_rank,
     pack,
     rotate_bands,
     rotate_mask,
@@ -286,6 +287,7 @@ def improve(
     on_improve=None,
     ejection_trials: int = 0,
     band_fields: list[np.ndarray] | None = None,
+    group_trials: int = 0,
 ):
     """Coarse-to-fine iterated local search over the greedy insertion order
     (ADR-012).
@@ -355,9 +357,12 @@ def improve(
 
     consolidate=True runs the last-plate consolidation pass (ADR-017) on
     every fine candidate and selects the winner by plate count first,
-    fitness second; plates_dropped reports the winner's drops. Off (default)
+    then fitness. With group trials, fewer pieces and lower summed area
+    on the final plate take precedence over fitness at equal plate counts.
+    plates_dropped reports the winner's drops. Off (default)
     preserves pure fitness selection. With consolidation enabled, ejection_trials
     bounds single-resident retries per round for each fine candidate.
+    group_trials then limits joint blocker sets tried per failed round.
 
     restarts (default 0) turns the patience stall into a restart trigger:
     instead of terminating, the search restarts its incumbent from a fresh
@@ -375,6 +380,8 @@ def improve(
     counts restarts actually performed (< restarts when the wall-clock budget
     expires first).
     """
+    if type(group_trials) is not int or group_trials < 0:
+        raise ValueError("group_trials must be a nonnegative integer")
     if ejection_trials < 0:
         raise ValueError("ejection_trials must be >= 0")
     if restarts < 0:
@@ -569,10 +576,12 @@ def improve(
                     # so a nonzero alpha would normalize contact scores away
                     # from pack()'s raw-count scoring for no benefit.
                     nest_alpha=nest_alpha if fine_bound is not None else 0.0,
+                    group_trials=group_trials,
+                    piece_px=fine_piece_px,
                     ejection_trials=ejection_trials,
                     bands=fine_z,
                 )
-                if drops:
+                if drops or group_trials:
                     fit = falkenauer(plate_fills(res, fine_piece_px, fine_usable))
             out.append((res, fit, drops))
         return out
@@ -582,7 +591,13 @@ def improve(
 
     # Knob off must preserve today's pure-fitness selection byte-for-byte;
     # plate-count-first ranking exists only when consolidation is active.
-    key = (lambda c: (-(max(p.plate for p in c[0]) + 1), c[1])) if consolidate else (lambda c: c[1])
+    def key(candidate: tuple[list[Placement], float, int]) -> tuple[int | float, ...]:
+        res, fit, _ = candidate
+        if not consolidate:
+            return (fit,)
+        if group_trials:
+            return group_rank(res, fine_piece_px)
+        return -(max(p.plate for p in res) + 1), fit
 
     all_cands = list(seed_post)
     beam_out = []
