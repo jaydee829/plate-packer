@@ -14,6 +14,18 @@ This file tracks work history and ticket references.
 
 ### 2026-12-21 - [PR #20](https://github.com/jaydee829/plate-packer/pull/20) Group ejection on Tome
 
+- Multiple arrangements at bb6a243. Replayed all 12 saved candidates with
+  four bands, three groups per round, single ejections and restarts off.
+  Only candidate 4 yielded plans. The two pairs had three and four distinct
+  arrangements respectively. All 14 reinsertion orders failed on the first
+  resident. All placements, winner transforms and raft cuts matched the
+  previous replay. Four plates, two pieces on the last, 0.3220 fitness.
+- Local log in `benchmark-group-arrangements`. The five extra arrangements
+  took 365 s in reinsertion. Replay through layout capture took 1047 s
+  compared with 641 s previously. Both exclude the original packing search
+  and STL export. The earlier replay also reconstructed the candidate list
+  from cached packs. These timings do not measure a fresh search.
+
 - Partial reinsertion follow-up at 0da6371 used the same checkpoints and
   reran consolidation on all 12 candidates. Both pairs failed on the first
   resident in both orders. No candidate changed. The winner still had the

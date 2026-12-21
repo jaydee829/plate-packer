@@ -508,3 +508,11 @@ in plate count, final piece count, final summed packing area, then fitness.
 Use this same ordering across fine candidates when group trials are enabled.
 These quantities depend only on piece assignments, so strict improvements
 cannot cycle. Recompute fitness even if the plate count stays unchanged.
+
+**Multiple arrangements, 2026-12-21.** A different anchor can turn
+fragmented free space into a gap large enough for a resident. Keep the
+first compatible plan per blocker set and select up to three more by
+maximizing distance to the nearest retained plan. Compare the number of
+changed poses first, then summed Manhattan distance between anchors.
+Deduplicate joint placements and count each blocker set once regardless
+of the number of arrangements or reinsertion orders attempted.

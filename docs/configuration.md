@@ -105,7 +105,10 @@ pieces on the last plate. It combines compatible positions that require
 moving at most two earlier residents, possibly on different plates. The
 search prefers fewer residents, smaller total projected area and then a
 smaller largest resident. It checks the proposed positions at full working
-resolution and tries both orders for a pair before giving up on that group.
+resolution and tries up to four distinct arrangements per group. The first
+uses the original candidate order. Later choices favor changing more incoming
+pieces and then moving their anchors farther apart. Each arrangement tries
+both reinsertion orders for a pair unless the first removes the plate.
 If just one of the two residents fits back, the other can take its original
 position on the emptied last plate. The packer prefers a plate removal over
 any partial improvement. Otherwise it keeps the best strict improvement and
@@ -118,8 +121,9 @@ include overlapping projections. A smaller remainder can win with lower
 fitness. The drops count only includes plates that actually disappeared.
 
 This is a bounded heuristic. Coarse pooling and sampling can miss legal
-positions. Each group gets one joint placement and greedy reinsertion.
-The limit counts groups sent to reinsertion, including failed attempts.
+positions. Reinsertion is greedy. The limit counts distinct groups sent to
+reinsertion, including failed attempts. With three groups of two residents,
+one round can run up to 24 reinsertion attempts outside the search budget.
 Failure does not rule out a smaller packing.
 
 The 30-piece Tome replay found two groups that made room for the final
