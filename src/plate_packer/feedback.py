@@ -168,6 +168,8 @@ def _orientations(g: Geometry, p: Placement) -> list[Placement]:
         if angle == p.angle or angle == poses[-1].angle:
             continue
         hh, ww = variants[angle].shape
+        # A change in canvas parity puts the exact center between cells.
+        # Start at the nearest cell and search neighboring translations.
         poses.append(
             replace(
                 p, angle=angle, row=p.row + round((h - hh) / 2), col=p.col + round((w - ww) / 2)
@@ -186,7 +188,7 @@ def _joint_move(
     radius: int = 12,
     rotate: bool = False,
 ) -> tuple[Placement, Placement] | None:
-    """Find a strict improvement moving both pieces on their current plate."""
+    """Improve both poses together on one plate, allowing rotation in place."""
     others = [p for p in layout if p.piece not in (a.piece, b.piece)]
 
     y, x = np.indices((2 * radius + 1, 2 * radius + 1)) - radius
