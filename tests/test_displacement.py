@@ -43,3 +43,16 @@ def test_raft_overlap_is_already_valid() -> None:
     g.bodies = [{0.0: np.array([[1, 0]], np.uint8)} for _ in ps]
     result, trace = displace(g, ps, 2)
     assert result == ps and len(trace) == 1 and trace[0]["valid"]
+
+
+def test_two_dimensional_corner_requires_both_axes() -> None:
+    # A rotated L and a rectangle tile the plate only at opposite diagonal anchors.
+    corner = np.array([[1, 1, 1, 1], [1, 1, 0, 0], [1, 1, 0, 0]], np.uint8)
+    masks = [{0.0: np.rot90(corner, -1), 90.0: corner}, {0.0: np.ones((3, 4), np.uint8)}]
+    g = Geometry(masks, masks, masks, np.zeros((4, 6), np.uint8))
+    ps = [Placement(0, 0, 0, 0, 90.0), Placement(1, 0, 0, 0, 0.0)]
+    result, trace = displace(g, ps, 1, rounds=2, radius=2)
+    assert trace[0]["overlap"] == 8
+    assert trace[-1]["valid"]
+    assert result == [ps[0], Placement(1, 0, 1, 2, 0.0)]
+    validate_layout(g, result, 1)
