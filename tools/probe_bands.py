@@ -28,7 +28,7 @@ from plate_packer.footprint import DETECTOR_VERSION
 from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
 from plate_packer.improve import _prerotate_paired, _scale_placements
 from plate_packer.loading import conservative_downsample, dilation_radius_px, prepare_mask
-from plate_packer.packer import Placement
+from plate_packer.packer import Placement, bottom_left, contact_first, pack, seed_order
 
 
 def _borders(cfg: PackConfig) -> tuple[np.ndarray, np.ndarray, int]:
@@ -112,9 +112,14 @@ def main() -> None:
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--plates", type=int, default=3)
     parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Run eight multiband greedy packs with new angles and no saved anchors",
+    )
+    parser.add_argument(
         "--spacing-mm",
         type=float,
-        help="Reduce spacing while retaining the config's angle candidates",
+        help="Reduce spacing, keeping the config's original angles unless --fresh",
     )
     parser.add_argument(
         "--joint",
@@ -139,6 +144,8 @@ def main() -> None:
         help="Per band, use two solid orders, two full orders, then perturb full area",
     )
     args = parser.parse_args()
+    if args.fresh and args.feedback_steps:
+        parser.error("--fresh and --feedback-steps are separate experiments")
     if args.joint_rotate and not args.joint:
         parser.error("--joint-rotate requires --joint")
     if args.joint and args.feedback_steps <= 0:
@@ -147,9 +154,9 @@ def main() -> None:
         parser.error("need an existing config and positive plate and trial counts")
     start = perf_counter()
     cfg = load_config(args.config)
-    angle_spacing = cfg.spacing_mm
+    configured_spacing = cfg.spacing_mm
     if args.spacing_mm is not None:
-        if not 0 <= args.spacing_mm <= angle_spacing:
+        if not 0 <= args.spacing_mm <= configured_spacing:
             parser.error("spacing must be between zero and the configured gap")
         cfg = replace(cfg, spacing_mm=args.spacing_mm)
     count = cfg.z_bands
@@ -168,13 +175,14 @@ def main() -> None:
             parser.error("repair requires coarse-aligned placements")
     cuts = _job_cuts(files, count)
     print("Cuts", cuts)
+    angle_spacing = cfg.spacing_mm if args.fresh else configured_spacing
     fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts, angle_spacing)
-    validate_layout(fine, baseline, (1 << count) - 1)
     capacity = int((fine.border == 0).sum())
     bands = []
     probes = []
     result = dict(
         spacing_mm=cfg.spacing_mm,
+        spacing_reduced=cfg.spacing_mm < configured_spacing,
         angle_spacing_mm=angle_spacing,
         radius_px=dilation_radius_px(cfg.spacing_mm, cfg.working_res_mm),
         files=[p.name for p in files],
@@ -191,6 +199,47 @@ def main() -> None:
         args.out.write_text(json.dumps(result, indent=2, default=int), encoding="utf-8")
         print(round(result["seconds"], 1), "seconds")
 
+    if args.fresh:
+        fresh = []
+        result["fresh"] = fresh
+        pieces = [v[0.0] for v in fine.bodies]
+        overflow = {p.piece for p in baseline if p.plate >= args.plates}
+        for ordering, promote, choose in product(
+            ("difficulty", "area"), (False, True), (contact_first, bottom_left)
+        ):
+            order = seed_order(pieces, ordering)
+            if promote:
+                order.sort(key=lambda i: i not in overflow)
+            ps = pack(
+                pieces,
+                coarse.border.shape,
+                plate_mask=coarse.border,
+                choose=choose,
+                prerotated=coarse.bodies,
+                boundary=coarse.full,
+                bands=coarse.fields,
+                order=order,
+                edge_weight=cfg.edge_contact_weight,
+                nest_alpha=cfg.nest_alpha,
+            )
+            validate_layout(coarse, ps, (1 << count) - 1)
+            final = _scale_placements(ps, factor)
+            validate_layout(fine, final, (1 << count) - 1)
+            sizes = np.bincount([p.plate for p in final]).tolist()
+            print(ordering, promote, choose.__name__, sizes)
+            fresh.append(
+                dict(
+                    order=order,
+                    ordering=ordering,
+                    promote=promote,
+                    choose=choose.__name__,
+                    sizes=sizes,
+                    layout=[asdict(p) for p in final],
+                )
+            )
+            save()
+        return
+    validate_layout(fine, baseline, (1 << count) - 1)
     print("Validated baseline")
     save()
     if args.feedback_steps:
@@ -237,6 +286,7 @@ def main() -> None:
                 min(history, key=lambda x: sum(x["overlap"]), default=None),
             )
             result[label] = dict(
+                replay_spacing_mm=cfg.spacing_mm,
                 joint=args.joint,
                 rotate=args.joint_rotate,
                 fine_valid=error is None,
