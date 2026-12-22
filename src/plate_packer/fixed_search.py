@@ -2,7 +2,7 @@
 
 from collections import Counter
 from collections.abc import Callable, Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from random import Random
 
 import numpy as np
@@ -140,7 +140,14 @@ def paired_orders(base: list[int]) -> list[list[int]]:
     return orders
 
 
-Trial = tuple[list[int], list[Placement] | None, list[int]]
+@dataclass
+class Trial:
+    """Snapshot of an order at one cumulative budget."""
+
+    order: list[int]
+    layout: list[Placement] | None
+    history: list[int]
+    error: str | None = None
 
 
 def halving(
@@ -157,7 +164,8 @@ def halving(
 
     Each generator preserves the current layout, penalties and RNG. Rank by
     minimum observed overlap, then by current overlap, then original index.
-    Rejected replay or geometry raises ValueError and cannot be promoted.
+    Rejected layouts are logged and excluded from promotion. With n starts
+    the maximum budget is initial times the next power of two at least n.
     """
     if initial < 1 or not orders:
         raise ValueError("need orders and a positive initial sweep budget")
@@ -167,23 +175,29 @@ def halving(
     budget = initial
     while active:
         rows: list[Trial] = []
+        eligible = []
         for i in active:
             history = histories[i]
             layout = None
-            while len(history) <= budget:
-                layout, loss = next(paths[i])
-                history.append(loss)
-                if layout is not None:
-                    if verify is not None:
-                        verify(layout)
-                    break
-            row = (orders[i], layout, history.copy())
+            try:
+                while len(history) <= budget:
+                    layout, loss = next(paths[i])
+                    history.append(loss)
+                    if layout is not None:
+                        if verify is not None:
+                            verify(layout)
+                        break
+            except ValueError as exc:
+                row = Trial(orders[i], None, history.copy(), str(exc))
+            else:
+                eligible.append(i)
+                row = Trial(orders[i], layout, history.copy())
             rows.append(row)
             if report is not None:
                 report(budget, row)
         yield budget, rows
-        if len(active) == 1 or any(row[1] is not None for row in rows):
+        if len(active) == 1 or any(row.layout is not None for row in rows):
             return
-        active.sort(key=lambda i: (min(histories[i]), histories[i][-1], i))
-        active = active[: (len(active) + 1) // 2]
+        eligible.sort(key=lambda i: (min(histories[i]), histories[i][-1], i))
+        active = eligible[: (len(eligible) + 1) // 2]
         budget *= 2

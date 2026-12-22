@@ -241,7 +241,7 @@ def main() -> None:
             validate_layout(fine, _scale_placements(ps, factor), (1 << count) - 1)
 
         def record(budget: int, row: Trial) -> None:
-            order, ps, history = row
+            order, ps, history = row.order, row.layout, row.history
             final = [asdict(p) for p in _scale_placements(ps, factor)] if ps is not None else None
             trials.append(
                 dict(
@@ -250,15 +250,22 @@ def main() -> None:
                     overlap=history,
                     layout=final,
                     fine_valid=final is not None,
+                    replay_error=row.error,
                 )
             )
-            print("Sweeps", budget, order[:2], "best", min(history))
+            print("Sweeps", budget, order[:2], "best", row.error or min(history))
             save()
 
         for budget, stage in halving(
             coarse, paired_orders(base), args.plates, count, args.halving, cfg.seed, record, verify
         ):
-            print("Stage", budget, len(stage), "best", min(min(row[2]) for row in stage))
+            print(
+                "Stage",
+                budget,
+                len(stage),
+                "best",
+                min((min(row.history) for row in stage if row.error is None), default=None),
+            )
         return
     if args.fixed_sweeps is not None:
         runs = []

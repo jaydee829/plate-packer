@@ -118,29 +118,7 @@ def test_rotation_requires_joint_and_reaches_both_orders(
     assert len(runs) == 1 and runs[0]["fine_valid"]
     assert [(p["piece"], p["col"]) for p in runs[0]["layout"]] == [(0, 2), (1, 0)]
 
-    args[-4:] = ["--halving", "1"]
-    monkeypatch.setitem(main.__globals__, "_prepare", lambda *_: (squares(2), squares(1), 2))
-    with pytest.raises(SystemExit):
-        main()
-
-    def three(size: int) -> Geometry:
-        variants = [{0.0: np.ones((size, size), np.uint8)} for _ in range(3)]
-        return Geometry(variants, variants, variants, np.zeros((size, 3 * size), np.uint8))
-
-    monkeypatch.setitem(main.__globals__, "_prepare", lambda *_: (three(2), three(1), 2))
-    original = layout.read_text()
-    layout.write_text(
-        json.dumps(
-            [dict(file="toy.stl", placement=asdict(Placement(i, i, 0, 0, 0.0))) for i in range(3)]
-        )
-    )
-    main()
-    trials = json.loads(out.read_text())["halving"]
-    assert len(trials) == 6 and all(t["fine_valid"] for t in trials)
-    assert sorted(p["col"] for p in trials[0]["layout"]) == [0, 2, 4]
-    layout.write_text(original)
-    args[-2:] = ["--fixed-sweeps", "2"]
-    monkeypatch.setitem(main.__globals__, "_prepare", lambda *_: (squares(2), squares(1), 2))
+    del args[-2:]
     from plate_packer import fixed_search
 
     def reject(*args: object) -> None:
@@ -181,3 +159,47 @@ def test_spacing_rebuilds_rasters_but_preserves_original_angle_candidates(tmp_pa
     assert list(matched.full[0]) != list(fresh.full[0])
     assert matched.full[0][0.0].sum() < original.full[0][0.0].sum()
     np.testing.assert_array_equal(matched.fields[0][0.0], fresh.fields[0][0.0])
+
+
+def test_halving_requires_three_pieces_and_replays_survivors(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    tool = Path(__file__).resolve().parents[1] / "tools" / "probe_bands.py"
+    main = run_path(str(tool))["main"]
+    config = tmp_path / "config.toml"
+    config.write_text("[packing]\nz_bands=2\n")
+    layout = tmp_path / "layout.json"
+    out = tmp_path / "out.json"
+    args = [
+        str(tool),
+        "--config",
+        str(config),
+        "--layout",
+        str(layout),
+        "--out",
+        str(out),
+        "--footprints-dir",
+        str(tmp_path),
+        "--plates",
+        "1",
+        "--halving",
+        "1",
+    ]
+    monkeypatch.setattr(sys, "argv", args)
+    rows = [dict(file="toy.stl", placement=asdict(Placement(i, i, 0, 0, 0.0))) for i in range(3)]
+    layout.write_text(json.dumps(rows[:2]))
+    with pytest.raises(SystemExit):
+        main()
+    assert "halving needs at least three pieces" in capsys.readouterr().err
+
+    def three(size: int) -> Geometry:
+        variants = [{0.0: np.ones((size, size), np.uint8)} for _ in range(3)]
+        return Geometry(variants, variants, variants, np.zeros((size, 3 * size), np.uint8))
+
+    monkeypatch.setitem(main.__globals__, "_job_cuts", lambda *_: np.array([1.0]))
+    monkeypatch.setitem(main.__globals__, "_prepare", lambda *_: (three(2), three(1), 2))
+    layout.write_text(json.dumps(rows))
+    main()
+    trials = json.loads(out.read_text())["halving"]
+    assert len(trials) == 6 and all(t["fine_valid"] for t in trials)
+    assert sorted(p["col"] for p in trials[0]["layout"]) == [0, 2, 4]

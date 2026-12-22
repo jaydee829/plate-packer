@@ -61,7 +61,8 @@ def test_halving_resumes_survivors_with_exact_search_history() -> None:
     stages = list(halving(g, orders, 1, 1, 2, 0))
     assert [(budget, len(rows)) for budget, rows in stages] == [(2, 6), (4, 3), (8, 2), (16, 1)]
     for budget, rows in stages:
-        for order, layout, history in rows:
+        for r in rows:
+            order, layout, history = r.order, r.layout, r.history
             assert layout is None
             assert history == search(g, order, 1, 1, budget, 0)[1]
 
@@ -72,6 +73,23 @@ def test_halving_stops_at_a_verified_fit() -> None:
     g = _geometry(3, 6)
     stages = list(halving(g, paired_orders([0, 1, 2]), 1, 1, 2, 0))
     assert len(stages) == 1
-    for _, layout, history in stages[0][1]:
+    for r in stages[0][1]:
+        layout, history = r.layout, r.history
         assert history == [0] and layout
         validate_layout(g, layout, 1)
+
+
+def test_fine_rejection_only_disqualifies_one_order() -> None:
+    from plate_packer.fixed_search import halving, paired_orders
+
+    g = _geometry(3, 6)
+
+    def verify(ps: list[Placement]) -> None:
+        if ps[0].col == 0:
+            raise ValueError("fine collision")
+
+    stages = list(halving(g, paired_orders([0, 1, 2]), 1, 1, 2, 0, verify=verify))
+    rows = stages[0][1]
+    assert len(rows) == 6
+    assert all(r.layout is None and r.error == "fine collision" for r in rows[:2])
+    assert all(r.layout and r.error is None for r in rows[2:])
