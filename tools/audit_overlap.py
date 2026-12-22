@@ -15,24 +15,53 @@ from plate_packer.diagnostics import Geometry
 from plate_packer.export import read_stl_triangles
 from plate_packer.feedback import conflicts
 from plate_packer.fixed_search import replay_minimum
+from plate_packer.footprint_io import file_sha256, load_doc
 from plate_packer.improve import _scale_placements
+from plate_packer.loading import dilation_radius_px, prepare_mask
 from plate_packer.overlap_audit import compare_grids, local_clearance
-from plate_packer.packer import Placement, rotate_bands, rotate_mask
+from plate_packer.packer import Placement, _rotate_in_frame, rotate_bands, rotate_mask
 
 
-def _refine(files: list[Path], cfg: PackConfig, g: Geometry, ps: list[Placement]) -> Geometry:
+def _refine(
+    files: list[Path], cfg: PackConfig, g: Geometry, ps: list[Placement], cache: Path
+) -> tuple[Geometry, Geometry]:
     # Keep full-mask transforms and the existing fusion decision fixed.
     cuts = _job_cuts(files, 16)
     fields = []
+    raw_fields = []
+    raw_bodies = [v.copy() for v in g.bodies]
+    radius = dilation_radius_px(cfg.spacing_mm, cfg.working_res_mm)
     for i, path in enumerate(files):
         p = ps[i]
-        field = raster_bands(read_stl_triangles(path), cuts, cfg.working_res_mm, cfg.spacing_mm)
+        tris = read_stl_triangles(path)
+        field = raster_bands(tris, cuts, cfg.working_res_mm, cfg.spacing_mm)
         full, aff = rotate_mask((field != 0).astype(np.uint8), p.angle)
         if i != p.piece or not np.array_equal(full, g.full[i][p.angle]):
             raise ValueError("refinement changed footprint")
         banded, _ = rotate_bands(field, p.angle, aff, full, 1)
         fields.append({p.angle: banded})
-    return replace(g, fields=fields)
+        # Restore the missing border before rotating so removing spacing
+        # changes occupancy without moving the model or its rotation center.
+        raw = np.pad(raster_bands(tris, cuts, cfg.working_res_mm, 0.0), radius)
+        del tris
+        if raw.shape != field.shape or (raw & ~field).any():
+            raise ValueError("unspaced field is not a subset")
+        aligned = np.zeros_like(banded)
+        for k in range(16):
+            layer = ((raw & (1 << k)) != 0).astype(np.uint8)
+            if layer.any():
+                aligned[_rotate_in_frame(layer, p.angle, full, aff) != 0] |= 1 << k
+        if (aligned & ~banded).any():
+            raise ValueError("unspaced field misaligned")
+        raw_fields.append({p.angle: aligned})
+        if g.fused(i):
+            doc = load_doc(cache, file_sha256(path))
+            body = np.pad(prepare_mask(doc, 0.0, cfg.working_res_mm, kind="model_body")[0], radius)
+            raw_bodies[i][p.angle] = _rotate_in_frame(body, p.angle, full, aff)
+    unspaced = replace(g, fields=raw_fields, bodies=raw_bodies)
+    if any(g.fused(i) != unspaced.fused(i) for i in range(len(files))):
+        raise ValueError("fusion changed")
+    return replace(g, fields=fields), unspaced
 
 
 def main() -> None:
@@ -49,11 +78,19 @@ def main() -> None:
     if not args.config.is_file() or [p.name for p in files] != trace["files"]:
         parser.error("check the original job and config")
     cfg = replace(load_config(args.config), spacing_mm=trace["spacing_mm"])
+    for key in ("working_res_mm", "coarse_res_mm"):
+        if key in trace and trace[key] != getattr(cfg, key):
+            parser.error("resolution differs from trace")
+    if trace["radius_px"] != dilation_radius_px(cfg.spacing_mm, cfg.working_res_mm):
+        parser.error("dilation radius differs from trace")
+    if not any(t.get("overlap") and not t.get("replay_error") for t in trace["halving"]):
+        parser.error("no trace to replay")
     cuts = _job_cuts(files, cfg.z_bands)
     if cuts.tolist() != trace["cuts_mm"]:
         raise ValueError("band cuts differ")
     trial = min(
-        (t for t in trace["halving"] if not t.get("replay_error")), key=lambda t: min(t["overlap"])
+        (t for t in trace["halving"] if t.get("overlap") and not t.get("replay_error")),
+        key=lambda t: min(t["overlap"]),
     )
     history = trial["overlap"]
     step = history.index(min(history))
@@ -70,6 +107,8 @@ def main() -> None:
     scaled = _scale_placements(ps, factor)
     report = dict(
         step=step,
+        cuts_mm=cuts.tolist(),
+        trace_includes_resolutions=all(k in trace for k in ("working_res_mm", "coarse_res_mm")),
         files=trace["files"],
         pairs=pairs,
         fine_mm=cfg.working_res_mm,
@@ -88,9 +127,19 @@ def main() -> None:
     save()
     print("Local scan complete")
     if cfg.z_bands < 16 and 16 % cfg.z_bands == 0:
-        refined = _refine(files, cfg, fine, scaled)
+        refined, raw = _refine(files, cfg, fine, scaled, args.footprints_dir)
+        no_gap = conflicts(raw, scaled, 16)
+        report["refined_cuts_mm"] = _job_cuts(files, 16).tolist()
         report["refined"] = [
-            dict(i=i, j=j, plate=scaled[i].plate + 1, band=b.bit_length(), fine=n)
+            dict(
+                i=i,
+                j=j,
+                plate=scaled[i].plate + 1,
+                band=b.bit_length(),
+                original_band=(b.bit_length() - 1) * cfg.z_bands // 16 + 1,
+                fine=n,
+                no_gap=no_gap.get((i, j, b), 0),
+            )
             for (i, j, b), n in conflicts(refined, scaled, 16).items()
         ]
         save()

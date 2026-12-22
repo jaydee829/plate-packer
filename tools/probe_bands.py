@@ -216,6 +216,8 @@ def main() -> None:
     result = dict(
         spacing_mm=cfg.spacing_mm,
         spacing_reduced=cfg.spacing_mm < configured_spacing,
+        working_res_mm=cfg.working_res_mm,
+        coarse_res_mm=cfg.coarse_res_mm,
         angle_spacing_mm=angle_spacing,
         radius_px=dilation_radius_px(cfg.spacing_mm, cfg.working_res_mm),
         files=[p.name for p in files],
