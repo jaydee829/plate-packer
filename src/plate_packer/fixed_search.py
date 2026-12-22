@@ -68,7 +68,12 @@ def search(
 
 
 def _trajectory(
-    g: Geometry, order: list[int], plates: int, count: int, seed: int
+    g: Geometry,
+    order: list[int],
+    plates: int,
+    count: int,
+    seed: int,
+    observe: Callable[[list[Placement]], None] | None = None,
 ) -> Iterator[tuple[list[Placement] | None, int]]:
     if plates < 1 or sorted(order) != list(range(len(g.fields))):
         raise ValueError("need positive capacity and a full permutation")
@@ -101,6 +106,8 @@ def _trajectory(
             validate_layout(g, ps, (1 << count) - 1)
             yield ps, 0
             return
+        if observe is not None:
+            observe(ps.copy())
         yield None, sum(errors.values())
         proposed = _sweep(g, ps, count, penalties)
         # A joint proposal can introduce new collisions. Compare whole states
@@ -201,3 +208,23 @@ def halving(
         eligible.sort(key=lambda i: (min(histories[i]), histories[i][-1], i))
         active = eligible[: (len(eligible) + 1) // 2]
         budget *= 2
+
+
+def replay_minimum(
+    g: Geometry, order: list[int], plates: int, count: int, seed: int, history: list[int]
+) -> list[Placement]:
+    """Recover a rejected state for diagnostics only after checking every score."""
+    if not history or min(history) <= 0:
+        raise ValueError("expected a nonempty unresolved trace")
+    target = history.index(min(history))
+    observed: list[Placement] = []
+
+    def capture(ps: list[Placement]) -> None:
+        observed[:] = ps
+
+    for step, (_, loss) in enumerate(_trajectory(g, order, plates, count, seed, capture)):
+        if loss != history[step]:
+            raise ValueError(f"diverged at sweep {step}: {loss} != {history[step]}")
+        if step == target:
+            return observed
+    raise ValueError("trajectory ended before target")
