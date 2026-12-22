@@ -12,6 +12,34 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-22 - [PR #27](https://github.com/jaydee829/plate-packer/pull/27) Starting piece on three fixed plates
+
+Moved each of the 30 Tome pieces to the front, preserving the relative
+difficulty order of the rest. Used four bands, 0.5 mm requested spacing,
+a 0.4 mm search grid, seed 0 and no inherited poses. The best overlap
+through 12 rounds ranged from 3,177 to 7,839 (median 5,361.5). No
+starter fit. Totals count pixel intersections per pair and band for
+all 30 pieces. Earlier repairs attempted only one overflow piece at a time.
+
+![All 30 starting pieces, initial and best overlap](tome-first-piece.svg)
+
+Extended the default, the lowest initial overlap and the two extremes
+at round 12. All four reproduced their first 12 rounds exactly.
+
+| First piece | Initial | Best through 12 | Best through 120 |
+| --- | ---: | ---: | ---: |
+| Kabeiroth pose 2 body (default) | 8,796 | 5,772 | 4,633 |
+| Armaros base | 11,168 | 7,839 | 4,341 |
+| Muzulk pose 3 body with rock | 6,397 | 4,570 | 2,660 |
+| Muzulk pose 2 body | 8,837 | 3,177 | 2,837 |
+
+Append `--spacing-mm 0.5 --plates 3 --fixed-sweeps 12` to the #22
+command. For the extension replace `--fixed-sweeps 12` with
+`--fixed-sweeps 120 --first 25 --first 22 --first 0 --first 27`.
+Local outputs were `benchmark-fixed-starters.json` (579 s) and
+`benchmark-fixed-long.json` (435 s). This single seed establishes
+neither a universal starter rule nor three-plate infeasibility.
+
 ### 2026-12-21 - [PR #26](https://github.com/jaydee829/plate-packer/pull/26) Half-millimeter spacing on Tome
 
 Using the 30 pieces and four bands from #22, added `--spacing-mm 0.5`

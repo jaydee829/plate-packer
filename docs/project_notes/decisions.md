@@ -513,6 +513,23 @@ translations within 12 cells per axis. An angle change counts as a pose
 change even if the anchor stays put. Both poses must change and the
 weighted cost must fall. The Tome trial saved no plates.
 
+### Experiment: Fixed plate count and starting order (2026-12-22)
+
+Keep [#27](https://github.com/jaydee829/plate-packer/pull/27) offline.
+Construct a complete layout deterministically, allowing temporary
+overlap while respecting plate boundaries. On each round, propose
+translations for all pieces against one snapshot and accept joint
+changes independently on each plate if weighted overlap falls. Try
+a global move of a conflict endpoint across plates and orientations.
+Increase a conflict penalty when no plate accepts joint shifts. Only
+save a layout after zero overlap and both grid checks.
+
+[Martinez-Sykora et al.](https://eprints.whiterose.ac.uk/id/eprint/139290/1/BCP-EJOR.pdf)
+varied complete orderings during bin assignment. Our test promotes one
+piece at a time. [Umetani et al.](https://www.keisu.t.u-tokyo.ac.jp/data/2008/METR08-22.pdf)
+provide precedent for minimizing overlap inside a fixed container.
+We use raster intersections across height bands and multiple plates.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal
