@@ -1,6 +1,7 @@
 """Fixed-plate feasibility search with movable pieces and soft overlap costs."""
 
 from collections import Counter
+from collections.abc import Callable, Iterator
 from dataclasses import replace
 from random import Random
 
@@ -56,8 +57,21 @@ def search(
     Returns a verified layout or None, plus direct pair-band overlap counts
     starting immediately after initialization. No temporary layout is exportable.
     """
-    if plates < 1 or sweeps < 0 or sorted(order) != list(range(len(g.fields))):
-        raise ValueError("need positive capacity, nonnegative rounds and a full permutation")
+    if sweeps < 0:
+        raise ValueError("negative sweep budget")
+    history = []
+    for layout, loss in _trajectory(g, order, plates, count, seed):
+        history.append(loss)
+        if layout is not None or len(history) > sweeps:
+            return layout, history
+    raise RuntimeError("trajectory stopped unexpectedly")
+
+
+def _trajectory(
+    g: Geometry, order: list[int], plates: int, count: int, seed: int
+) -> Iterator[tuple[list[Placement] | None, int]]:
+    if plates < 1 or sorted(order) != list(range(len(g.fields))):
+        raise ValueError("need positive capacity and a full permutation")
     penalties: Counter[Key] = Counter()
     ps = []
     for i in order:
@@ -77,19 +91,17 @@ def search(
         ps.append(p)
     ps.sort(key=lambda p: p.piece)
     rng = Random(seed)
-    history = []
     errors = conflicts(g, ps, count)
 
     def score(overlaps: dict[Key, int]) -> int:
         return sum(n * ((8 if key[2] == 1 else 4) + penalties[key]) for key, n in overlaps.items())
 
-    for step in range(sweeps + 1):
-        history.append(sum(errors.values()))
+    while True:
         if not errors:
             validate_layout(g, ps, (1 << count) - 1)
-            return ps, history
-        if step == sweeps:
-            break
+            yield ps, 0
+            return
+        yield None, sum(errors.values())
         proposed = _sweep(g, ps, count, penalties)
         # A joint proposal can introduce new collisions. Compare whole states
         # on each independent plate before committing its moves together.
@@ -112,4 +124,66 @@ def search(
         if candidate is not None:
             ps[i] = candidate
             errors = conflicts(g, ps, count)
-    return None, history
+
+
+def paired_orders(base: list[int]) -> list[list[int]]:
+    """Pair each control with a second piece about half a ranking away."""
+    if len(base) < 3:
+        raise ValueError("second-piece comparison needs at least three pieces")
+    orders = []
+    for rank, control in enumerate(first_orders(base)):
+        idx = (rank + len(base) // 2) % len(base)
+        while base[idx] in control[:2]:
+            idx = (idx + 1) % len(base)
+        second = base[idx]
+        orders.extend([control, [control[0], second, *[p for p in control[1:] if p != second]]])
+    return orders
+
+
+Trial = tuple[list[int], list[Placement] | None, list[int]]
+
+
+def halving(
+    g: Geometry,
+    orders: list[list[int]],
+    plates: int,
+    count: int,
+    initial: int,
+    seed: int,
+    report: Callable[[int, Trial], None] | None = None,
+    verify: Callable[[list[Placement]], None] | None = None,
+) -> Iterator[tuple[int, list[Trial]]]:
+    """Double cumulative rounds while retaining the better half, rounded up.
+
+    Each generator preserves the current layout, penalties and RNG. Rank by
+    minimum observed overlap, then by current overlap, then original index.
+    Rejected replay or geometry raises ValueError and cannot be promoted.
+    """
+    if initial < 1 or not orders:
+        raise ValueError("need orders and a positive initial sweep budget")
+    paths = [_trajectory(g, o, plates, count, seed) for o in orders]
+    histories: list[list[int]] = [[] for _ in orders]
+    active = list(range(len(orders)))
+    budget = initial
+    while active:
+        rows: list[Trial] = []
+        for i in active:
+            history = histories[i]
+            layout = None
+            while len(history) <= budget:
+                layout, loss = next(paths[i])
+                history.append(loss)
+                if layout is not None:
+                    if verify is not None:
+                        verify(layout)
+                    break
+            row = (orders[i], layout, history.copy())
+            rows.append(row)
+            if report is not None:
+                report(budget, row)
+        yield budget, rows
+        if len(active) == 1 or any(row[1] is not None for row in rows):
+            return
+        active.sort(key=lambda i: (min(histories[i]), histories[i][-1], i))
+        active = active[: (len(active) + 1) // 2]
+        budget *= 2

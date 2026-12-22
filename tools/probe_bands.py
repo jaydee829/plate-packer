@@ -24,7 +24,7 @@ from plate_packer.diagnostics import (
 )
 from plate_packer.export import read_stl_triangles
 from plate_packer.feedback import repair
-from plate_packer.fixed_search import first_orders, search
+from plate_packer.fixed_search import Trial, first_orders, halving, paired_orders, search
 from plate_packer.footprint import DETECTOR_VERSION
 from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
 from plate_packer.improve import _prerotate_paired, _scale_placements
@@ -155,7 +155,14 @@ def main() -> None:
         action="append",
         help="Restrict fixed starts to these zero-based piece IDs (repeatable)",
     )
+    parser.add_argument(
+        "--halving", type=int, help="Initial sweep budget for paired first and second piece orders"
+    )
     args = parser.parse_args()
+    if args.halving is not None and (
+        args.halving < 1 or args.fixed_sweeps is not None or args.fresh or args.feedback_steps
+    ):
+        parser.error("halving needs a positive initial budget and a separate run")
     if args.first and args.fixed_sweeps is None:
         parser.error("--first requires --fixed-sweeps")
     if args.fixed_sweeps is not None and (
@@ -185,6 +192,8 @@ def main() -> None:
         parser.error("need a nonempty multiband job")
     if args.first and not set(args.first).issubset(range(len(rows))):
         parser.error("first piece outside the job")
+    if args.halving is not None and len(rows) < 3:
+        parser.error("halving needs at least three pieces")
     files = [Path(r["file"]) for r in rows]
     baseline = [Placement(**r["placement"]) for r in rows]
     if args.feedback_steps:
@@ -196,7 +205,9 @@ def main() -> None:
     cuts = _job_cuts(files, count)
     print("Cuts", cuts)
     angle_spacing = (
-        cfg.spacing_mm if args.fresh or args.fixed_sweeps is not None else configured_spacing
+        cfg.spacing_mm
+        if args.fresh or args.fixed_sweeps is not None or args.halving is not None
+        else configured_spacing
     )
     fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts, angle_spacing)
     capacity = int((fine.border == 0).sum())
@@ -221,6 +232,34 @@ def main() -> None:
         args.out.write_text(json.dumps(result, indent=2, default=int), encoding="utf-8")
         print(round(result["seconds"], 1), "seconds")
 
+    if args.halving is not None:
+        base = seed_order([v[0.0] for v in fine.bodies], cfg.ordering)
+        trials = []
+        result.update(halving=trials, seed=cfg.seed, initial_sweeps=args.halving, base=base)
+
+        def verify(ps: list[Placement]) -> None:
+            validate_layout(fine, _scale_placements(ps, factor), (1 << count) - 1)
+
+        def record(budget: int, row: Trial) -> None:
+            order, ps, history = row
+            final = [asdict(p) for p in _scale_placements(ps, factor)] if ps is not None else None
+            trials.append(
+                dict(
+                    budget=budget,
+                    order=order,
+                    overlap=history,
+                    layout=final,
+                    fine_valid=final is not None,
+                )
+            )
+            print("Sweeps", budget, order[:2], "best", min(history))
+            save()
+
+        for budget, stage in halving(
+            coarse, paired_orders(base), args.plates, count, args.halving, cfg.seed, record, verify
+        ):
+            print("Stage", budget, len(stage), "best", min(min(row[2]) for row in stage))
+        return
     if args.fixed_sweeps is not None:
         runs = []
         result["fixed_search"] = runs

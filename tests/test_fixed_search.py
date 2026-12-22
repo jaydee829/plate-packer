@@ -39,3 +39,39 @@ def test_two_bands_allow_shared_canvas_without_opening_another_plate() -> None:
     ps, history = search(g, [1, 0], 1, 2, 3, 0)
     assert ps is not None and history == [0]
     validate_layout(g, ps, 3)
+
+
+def test_pairs_keep_the_control_and_preserve_the_tail() -> None:
+    from plate_packer.fixed_search import paired_orders
+
+    base = [5, 3, 0, 4, 2, 1]
+    orders = paired_orders(base)
+    assert orders[::2] == first_orders(base)
+    assert len({tuple(o[:2]) for o in orders}) == 12
+    for i, order in enumerate(orders):
+        assert order[0] == base[i // 2]
+        assert order[2:] == [p for p in base if p not in order[:2]]
+
+
+def test_halving_resumes_survivors_with_exact_search_history() -> None:
+    from plate_packer.fixed_search import halving, paired_orders
+
+    g = _geometry(3, 4)
+    orders = paired_orders([0, 1, 2])
+    stages = list(halving(g, orders, 1, 1, 2, 0))
+    assert [(budget, len(rows)) for budget, rows in stages] == [(2, 6), (4, 3), (8, 2), (16, 1)]
+    for budget, rows in stages:
+        for order, layout, history in rows:
+            assert layout is None
+            assert history == search(g, order, 1, 1, budget, 0)[1]
+
+
+def test_halving_stops_at_a_verified_fit() -> None:
+    from plate_packer.fixed_search import halving, paired_orders
+
+    g = _geometry(3, 6)
+    stages = list(halving(g, paired_orders([0, 1, 2]), 1, 1, 2, 0))
+    assert len(stages) == 1
+    for _, layout, history in stages[0][1]:
+        assert history == [0] and layout
+        validate_layout(g, layout, 1)
