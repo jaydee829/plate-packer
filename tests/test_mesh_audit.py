@@ -117,3 +117,25 @@ def test_real_backend_when_available(tmp_path: Path) -> None:
     close, contact = audit_pairs([path] * 3, layout, cfg, tmp_path, [(0, 1), (0, 2)])
     assert close["distance_mm"] == pytest.approx(0.2, abs=1e-5)
     assert contact["intersects"]
+
+
+def test_bad_face_does_not_poison_raft_cut(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from plate_packer import mesh_audit
+
+    path = _piece(tmp_path, "a.stl", True)
+    tris = mesh_audit.read_stl_triangles(path)
+    dirty = np.concatenate([tris, np.full((1, 3, 3), np.nan)])
+    monkeypatch.setattr(mesh_audit, "read_stl_triangles", lambda _: dirty)
+    with pytest.warns(UserWarning, match="1 nonfinite"):
+        clean = mesh_audit._surface(path, np.eye(4), 0.5)
+    assert len(clean) == 10 and np.isfinite(clean).all()
+
+
+def test_bounds_only_distinguishes_unknown_from_clear(tmp_path: Path) -> None:
+    path = _piece(tmp_path, "a.stl", True)
+    poses = [Placement(i, 0, 0, x, 0) for i, x in enumerate((0, 9, 80))]
+    unknown, clear = audit_pairs(
+        [path] * 3, poses, PackConfig(spacing_mm=0.5), tmp_path, [(0, 1), (0, 2)], bounds_only=True
+    )
+    assert unknown["intersects"] is None and unknown["distance_mm"] is None
+    assert clear["intersects"] is False and clear["distance_mm"] is None

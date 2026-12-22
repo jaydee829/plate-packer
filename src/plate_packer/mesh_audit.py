@@ -32,10 +32,19 @@ def _pose(path: Path, p: Placement, cfg: PackConfig, cache: Path) -> tuple[np.nd
 
 def _surface(path: Path, pose: np.ndarray, cut: float) -> np.ndarray:
     tris = read_stl_triangles(path)
-    if cut:
+    # Match band rasterization before finding the local raft baseline.
+    finite = np.isfinite(tris).all(axis=(1, 2))
+    if not finite.all():
+        import warnings
+
+        warnings.warn(f"Skipping {int((~finite).sum())} nonfinite faces in {path}", stacklevel=2)
+        tris = tris[finite]
+    if cut and len(tris):
+        # Match extract_footprints. Keep entire faces crossing the cut
+        # measured relative to the lowest finite vertex of this STL.
         z = tris[:, :, 2]
         tris = tris[z.max(axis=1) > z.min() + cut]
-    if not len(tris) or not np.isfinite(tris).all():
+    if not len(tris):
         raise ValueError(f"Missing or nonfinite triangles in {path}")
     return _transform_triangles(tris, pose)
 
@@ -75,19 +84,22 @@ def _gap(
     b: np.ndarray,
     spacing: float,
     distance: Callable[[np.ndarray, np.ndarray], float] | None,
-) -> float | None:
+    bounds_only: bool,
+) -> tuple[bool | None, float | None]:
     a = _near(a, b, spacing)
     if not len(a):
-        return None
+        return False, None
     b = _near(b, a, spacing)
     if not len(b):
-        return None
+        return False, None
+    if bounds_only:
+        return None, None
     if distance is None:
         distance = _mesh_distance
     value = float(distance(a, b))
     if not np.isfinite(value) or value < 0:
         raise ValueError("Expected finite nonnegative surface distance")
-    return value if value <= spacing else None
+    return value == 0, value if value <= spacing else None
 
 
 def audit_pairs(
@@ -98,6 +110,7 @@ def audit_pairs(
     pairs: list[tuple[int, int]],
     *,
     distance: Callable[[np.ndarray, np.ndarray], float] | None = None,
+    bounds_only: bool = False,
 ) -> list[dict]:
     """Measure minimum 3D surface separation for selected same-plate pairs.
 
@@ -107,6 +120,7 @@ def audit_pairs(
         cfg: Packing settings used to prepare the layout.
         cache: Directory of matching footprint documents.
         pairs: Piece index pairs to check.
+        bounds_only: Skip narrow phase. Inconclusive pairs have both fields set to None.
         distance: Function taking two transformed triangle arrays of shape
             (n, 3, 3) and returning zero for surface contact or intersection,
             otherwise their minimum gap in mm. Defaults to trimesh's CollisionManager
@@ -131,11 +145,12 @@ def audit_pairs(
         t1, c1 = pose(i)
         t2, c2 = pose(j)
         fused = bool(c1 and c2)
-        gap = _gap(
+        intersects, gap = _gap(
             _surface(files[i], t1, c1 if fused else 0),
             _surface(files[j], t2, c2 if fused else 0),
             cfg.spacing_mm,
             distance,
+            bounds_only,
         )
         rows.append(
             dict(
@@ -143,7 +158,7 @@ def audit_pairs(
                 j=j,
                 plate=positions[i].plate + 1,
                 fused=fused,
-                intersects=gap == 0,
+                intersects=intersects,
                 distance_mm=gap,
             )
         )

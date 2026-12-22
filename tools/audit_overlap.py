@@ -66,7 +66,10 @@ def _refine(
 
 def main() -> None:
     """Diagnose the lowest overlap across completed halving stages."""
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Either experiment replaces the default clearance and 16-band scans.",
+    )
     for name in ("layout", "trace", "config", "footprints-dir", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument(
@@ -75,7 +78,13 @@ def main() -> None:
         default=0,
         help="Joint translation passes on the fine grid, up to 3 mm per axis per pass",
     )
-    parser.add_argument(
+    mesh = parser.add_mutually_exclusive_group()
+    mesh.add_argument(
+        "--mesh-bounds-only",
+        action="store_true",
+        help="Report inconclusive mesh bounds as unknown without python-fcl",
+    )
+    mesh.add_argument(
         "--mesh-audit",
         action="store_true",
         help="Measure surface distances for fine-grid conflict pairs (requires python-fcl)",
@@ -135,7 +144,7 @@ def main() -> None:
     save()
     print("Matched", step + 1, "scores. Fine total", sum(r["fine"] for r in pairs))
     radius = round(3 / cfg.working_res_mm)
-    if args.displace_rounds or args.mesh_audit:
+    if args.displace_rounds or args.mesh_audit or args.mesh_bounds_only:
         from plate_packer.displacement import displace
         from plate_packer.mesh_audit import audit_pairs
 
@@ -153,12 +162,15 @@ def main() -> None:
             ]
             save()
             print("Displacement", history[-1])
-        if args.mesh_audit:
+        if args.mesh_audit or args.mesh_bounds_only:
 
             def measure(layout: list[Placement], rows: list[dict]) -> list[dict]:
                 ids = sorted({(r["i"], r["j"]) for r in rows if r["fine"]})
-                return audit_pairs(files, layout, cfg, args.footprints_dir, ids)
+                return audit_pairs(
+                    files, layout, cfg, args.footprints_dir, ids, bounds_only=args.mesh_bounds_only
+                )
 
+            report["bounds_only"] = args.mesh_bounds_only
             report["mesh_before"] = measure(scaled, pairs)
             save()
             if args.displace_rounds:

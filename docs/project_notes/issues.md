@@ -12,6 +12,36 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-22 - [PR #30](https://github.com/jaydee829/plate-packer/pull/30) Joint displacement and mesh bounds
+
+The local Tome replay matched all 158 scores from #29 through sweep 157
+(1,199 coarse hits). We kept the same three plates, angles, four bands
+and 0.5 mm requested spacing. Each round allowed up to 3 mm of translation
+per axis. We checked the rounded poses on the 0.1 mm grid.
+
+| Plate | Initial fine hits | Final fine hits | Initial pairs | Final pairs |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 4,423 | 4,423 | 7 | 7 |
+| 2 | 2,347 | 2,325 | 11 | 12 |
+| 3 | 3,753 | 3,578 | 7 | 8 |
+| Total | 10,523 | 10,326 | 25 | 27 |
+
+Round one moved 19 pieces and reduced the summed pair-band overlap by
+1.87%. Rounds 2 through 12 found no further improvement. The three-plate
+state still fails validation. We exported no plates.
+
+At the initial poses, triangle bounds alone established a gap greater
+than 0.5 mm between Armaros base and Kabeiroth pose 2 tail (IDs 0 and 23,
+two fine hits). The other 24 pairs and all 27 final pairs were inconclusive.
+The audit excluded 576 nonfinite faces from the Muzulk pose 3 body and
+192 from the Decataurs pose 1 body, matching the raster input filter.
+No native surface-distance measurements were made. These bounds cannot
+establish solid containment or certify printability.
+
+To repeat with the inputs in #29, append
+`--displace-rounds 12 --mesh-bounds-only` to the audit command and choose
+a separate output path.
+
 ### 2026-12-22 - [PR #29](https://github.com/jaydee829/plate-packer/pull/29) Residual overlap at sweep 157
 
 Replayed #28 with 0.5 mm requested spacing. All 158 scalar scores from

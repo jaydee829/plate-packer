@@ -94,7 +94,8 @@ def _step(
             continue
         graph[i, j] = True
         if blocked.all():
-            # With no reachable exit, favor shallower intersections.
+            # No exit is reachable. Undo the base weight of four in
+            # _translations, retaining double weight for the bottom band.
             edges[i, j] = np.sqrt(cost / 4)
         else:
             distance = np.where(
@@ -109,6 +110,7 @@ def _step(
         if not pairs:
             continue
         group = [ps[k] for k in ids]
+        # No reachable conflict crosses components within this round.
         score = sum(conflicts(g, group, count).values())
         if not score:
             continue
@@ -144,6 +146,8 @@ def displace(
     g: Geometry, ps: list[Placement], count: int, *, rounds: int = 6, radius: int = 30
 ) -> tuple[list[Placement], list[dict]]:
     """Optimize fixed-angle translations jointly on each connected component.
+
+    Each pass scores every same-plate pair, quadratic in pieces per plate.
 
     Args:
         g: Fine-grid rasters and plate boundary.
