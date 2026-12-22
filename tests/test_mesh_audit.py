@@ -1,0 +1,119 @@
+"""Regression tests for mesh-space measurements of raster conflicts."""
+
+from pathlib import Path
+
+import numpy as np
+import pytest
+import trimesh
+
+from plate_packer.config import PackConfig
+from plate_packer.footprint import DETECTOR_VERSION
+from plate_packer.footprint_io import file_sha256, save_doc
+from plate_packer.mesh_audit import audit_pairs
+from plate_packer.packer import Placement
+
+
+def _piece(tmp_path: Path, name: str, fused: bool) -> Path:
+    path = tmp_path / name
+    raft = trimesh.creation.box(extents=[4, 2, 0.5]).apply_translation([12, 21, 5.25])
+    body = trimesh.creation.box(extents=[1, 1, 2]).apply_translation([10.5, 20.5, 6.5])
+    (raft + body).export(path)
+    full = np.ones((21, 41), np.uint8)
+    mask = np.zeros_like(full)
+    mask[:11, :11] = 1
+    save_doc(
+        tmp_path,
+        file_sha256(path),
+        full,
+        (10, 20),
+        dict(z_height_mm=2.5, triangles=24, dropped_nonfinite=0),
+        res_mm_per_px=0.1,
+        body_mask=mask if fused else full,
+        cut_z_mm=0.5 if fused else 0,
+        detector_version=DETECTOR_VERSION,
+    )
+    return path
+
+
+def test_rotated_fused_bodies_clear_despite_raft_overlap(tmp_path: Path) -> None:
+    path = _piece(tmp_path, "a.stl", True)
+    cfg = PackConfig(spacing_mm=0.5, support_aware=True)
+    # Rotation puts the second body at y=3..4, measured from the full mask origin.
+    layout = [Placement(1, 2, 0, 0, 90), Placement(0, 2, 0, 0, 0)]
+    (row,) = audit_pairs([path, path], layout, cfg, tmp_path, [(0, 1)])
+    assert (row["i"], row["j"], row["plate"]) == (0, 1, 3)
+    assert row["fused"] and not row["intersects"]
+    assert row["distance_mm"] is None
+
+
+def test_different_plates_are_not_pairs(tmp_path: Path) -> None:
+    layout = [Placement(0, 0, 0, 0, 0), Placement(1, 1, 0, 0, 0)]
+    with pytest.raises(ValueError, match="plate"):
+        audit_pairs([], layout, PackConfig(), tmp_path, [(0, 1)])
+
+
+def test_mixed_pair_retains_rafts_in_export_coordinates(tmp_path: Path) -> None:
+    paths = [_piece(tmp_path, "a.stl", True), _piece(tmp_path, "b.stl", False)]
+    cfg = PackConfig(plate_mm=(20, 20), spacing_mm=0.5, support_aware=True)
+    layout = [Placement(1, 0, 10, 52, 0), Placement(0, 0, 10, 10, 0)]
+
+    def measure(a: np.ndarray, b: np.ndarray) -> float:
+        # Facing raft walls are 0.2 mm apart. A body-only check misses this.
+        assert a[:, :, 2].min() == b[:, :, 2].min() == 5
+        np.testing.assert_allclose(a.max(axis=(0, 1)), [-4.7, -6.7, 5.5], atol=1e-5)
+        return float(b[:, :, 0].min() - a[:, :, 0].max())
+
+    (row,) = audit_pairs(paths, layout, cfg, tmp_path, [(0, 1)], distance=measure)
+    assert not row["fused"] and not row["intersects"]
+    assert row["distance_mm"] == pytest.approx(0.2, abs=1e-5)
+
+
+def test_overlapping_fused_bodies_use_only_above_cut_faces(tmp_path: Path) -> None:
+    path = _piece(tmp_path, "a.stl", True)
+    cfg = PackConfig(spacing_mm=0.5, support_aware=True)
+    layout = [Placement(0, 0, 0, 0, 0), Placement(1, 0, 1, 1, 0)]
+
+    def measure(a: np.ndarray, b: np.ndarray) -> float:
+        assert a[:, :, 2].min() == b[:, :, 2].min() == 5.5
+        return 0.0
+
+    (row,) = audit_pairs([path, path], layout, cfg, tmp_path, [(0, 1)], distance=measure)
+    assert row["fused"] and row["intersects"] and row["distance_mm"] == 0
+
+
+@pytest.mark.parametrize("collision", [True, False])
+def test_trimesh_distinguishes_contact_from_gap(tmp_path: Path, collision: bool) -> None:
+    from unittest.mock import patch
+
+    path = _piece(tmp_path, "a.stl", True)
+    layout = [Placement(0, 0, 0, 0, 0), Placement(1, 0, 0, 9 if collision else 12, 0)]
+    cfg = PackConfig(spacing_mm=0.5, support_aware=True)
+    with patch("trimesh.collision.CollisionManager", autospec=True) as factory:
+        manager = factory.return_value
+        manager.in_collision_other.return_value = collision
+        manager.min_distance_other.return_value = 0.2
+        (row,) = audit_pairs([path, path], layout, cfg, tmp_path, [(0, 1)])
+        assert manager.add_object.call_count == 2
+        assert manager.min_distance_other.called != collision
+        assert row["intersects"] is collision
+        assert row["distance_mm"] == (0 if collision else 0.2)
+
+
+def test_unavailable_backend_cannot_report_clear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(trimesh.collision, "fcl", None)
+    path = _piece(tmp_path, "a.stl", True)
+    layout = [Placement(0, 0, 0, 0, 0), Placement(1, 0, 0, 1, 0)]
+    with pytest.raises(RuntimeError, match="python-fcl"):
+        audit_pairs([path, path], layout, PackConfig(), tmp_path, [(0, 1)])
+
+
+def test_real_backend_when_available(tmp_path: Path) -> None:
+    pytest.importorskip("fcl")
+    path = _piece(tmp_path, "a.stl", True)
+    cfg = PackConfig(spacing_mm=0.5, support_aware=True)
+    layout = [Placement(0, 0, 0, 0, 0), Placement(1, 0, 0, 12, 0), Placement(2, 0, 1, 9, 0)]
+    close, contact = audit_pairs([path] * 3, layout, cfg, tmp_path, [(0, 1), (0, 2)])
+    assert close["distance_mm"] == pytest.approx(0.2, abs=1e-5)
+    assert contact["intersects"]
