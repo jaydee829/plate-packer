@@ -56,14 +56,18 @@ def _move(
     penalties: Counter[Key],
     rng: Random,
     initial: bool,
+    *,
+    construct: bool = False,
 ) -> Placement | None:
     i = p.piece
     angles = list(g.full[i])
-    rng.shuffle(angles)
+    if not construct:
+        rng.shuffle(angles)
     if not initial:
         angles = [p.angle, *[a for a in angles if a != p.angle][:5]]
     order = list(range(plates))
-    rng.shuffle(order)
+    if not construct:
+        rng.shuffle(order)
     best = None
     minimum = float("inf")
     fused = [g.fused(j) for j in range(len(g.fields))]
@@ -106,7 +110,7 @@ def _move(
             value = cv2.minMaxLoc(cost)[0]
             if value < minimum:
                 ties = np.flatnonzero(cost == value)
-                row, col = divmod(int(rng.choice(ties)), cost.shape[1])
+                row, col = divmod(int(ties[0] if construct else rng.choice(ties)), cost.shape[1])
                 best = Placement(i, idx, row, col, angle)
                 minimum = value
                 if value == 0:

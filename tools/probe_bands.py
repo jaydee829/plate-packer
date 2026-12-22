@@ -24,6 +24,7 @@ from plate_packer.diagnostics import (
 )
 from plate_packer.export import read_stl_triangles
 from plate_packer.feedback import repair
+from plate_packer.fixed_search import first_orders, search
 from plate_packer.footprint import DETECTOR_VERSION
 from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
 from plate_packer.improve import _prerotate_paired, _scale_placements
@@ -119,7 +120,7 @@ def main() -> None:
     parser.add_argument(
         "--spacing-mm",
         type=float,
-        help="Reduce spacing, keeping the config's original angles unless --fresh",
+        help="Reduce spacing. Use new angles with --fresh or --fixed-sweeps",
     )
     parser.add_argument(
         "--joint",
@@ -143,7 +144,16 @@ def main() -> None:
         default=12,
         help="Per band, use two solid orders, two full orders, then perturb full area",
     )
+    parser.add_argument(
+        "--fixed-sweeps",
+        type=int,
+        help="Try each piece first on fixed plates with this many global sweeps",
+    )
     args = parser.parse_args()
+    if args.fixed_sweeps is not None and (
+        args.fixed_sweeps < 0 or args.fresh or args.feedback_steps
+    ):
+        parser.error("fixed sweeps must be nonnegative and run separately")
     if args.fresh and args.feedback_steps:
         parser.error("--fresh and --feedback-steps are separate experiments")
     if args.joint_rotate and not args.joint:
@@ -175,7 +185,9 @@ def main() -> None:
             parser.error("repair requires coarse-aligned placements")
     cuts = _job_cuts(files, count)
     print("Cuts", cuts)
-    angle_spacing = cfg.spacing_mm if args.fresh else configured_spacing
+    angle_spacing = (
+        cfg.spacing_mm if args.fresh or args.fixed_sweeps is not None else configured_spacing
+    )
     fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts, angle_spacing)
     capacity = int((fine.border == 0).sum())
     bands = []
@@ -199,6 +211,45 @@ def main() -> None:
         args.out.write_text(json.dumps(result, indent=2, default=int), encoding="utf-8")
         print(round(result["seconds"], 1), "seconds")
 
+    if args.fixed_sweeps is not None:
+        runs = []
+        result["fixed_search"] = runs
+        result["seed"] = cfg.seed
+        result["sweeps"] = args.fixed_sweeps
+        base = seed_order([v[0.0] for v in fine.bodies], cfg.ordering)
+        for order in first_orders(base):
+            ps, history = search(coarse, order, args.plates, count, args.fixed_sweeps, cfg.seed)
+            final = None
+            error = None
+            if ps is not None:
+                scaled = _scale_placements(ps, factor)
+                try:
+                    validate_layout(fine, scaled, (1 << count) - 1)
+                except ValueError as exc:
+                    error = str(exc)
+                else:
+                    final = [asdict(p) for p in scaled]
+            runs.append(
+                dict(
+                    order=order,
+                    overlap=history,
+                    layout=final,
+                    fine_valid=final is not None,
+                    replay_error=error,
+                )
+            )
+            print(
+                "First",
+                order[0],
+                "initial",
+                history[0],
+                "best",
+                min(history),
+                "valid",
+                final is not None,
+            )
+            save()
+        return
     if args.fresh:
         fresh = []
         result["fresh"] = fresh

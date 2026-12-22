@@ -100,6 +100,12 @@ def test_rotation_requires_joint_and_reaches_both_orders(
     assert fresh["angle_spacing_mm"] == 0.5
     assert len(fresh["fresh"]) == 8
     assert all(sum(row["sizes"]) == 2 for row in fresh["fresh"])
+    args.remove("--fresh")
+    args.extend(["--fixed-sweeps", "2"])
+    main()
+    runs = json.loads(out.read_text())["fixed_search"]
+    assert sorted(row["order"][0] for row in runs) == [0, 1]
+    assert all(row["layout"] is None and not row["fine_valid"] for row in runs)
 
 
 def test_spacing_rebuilds_rasters_but_preserves_original_angle_candidates(tmp_path: Path) -> None:
