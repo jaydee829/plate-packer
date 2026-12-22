@@ -1,0 +1,221 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 1230" width="1280" height="1230">
+<rect width="1280" height="1230" fill="white"/>
+<g font-family="Segoe UI, Arial, sans-serif" fill="#172b40">
+<text x="34" y="45" font-size="32" text-anchor="start" font-weight="700" fill="#172b40">Where the three-plate Tome layout still overlaps</text>
+<text x="34" y="79" font-size="18" text-anchor="start" font-weight="400" fill="#172b40">30 pieces · Sweep 157 · 0.5 mm requested spacing · Same poses on all grids · A valid layout needs zero overlap</text>
+<text x="34" y="115" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">First piece</text>
+<text x="304" y="115" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Second piece</text>
+<text x="578" y="115" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Overlap on the 0.1 mm grid, summed over four bands (mm²)</text>
+<text x="578" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">0</text>
+<text x="650" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">3</text>
+<text x="722" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">6</text>
+<text x="794" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">9</text>
+<text x="866" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">12</text>
+<text x="938" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">15</text>
+<text x="1010" y="143" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">18</text>
+<text x="1085" y="115" font-size="16" text-anchor="end" font-weight="700" fill="#172b40">Total</text>
+<text x="1180" y="112" font-size="15" text-anchor="middle" font-weight="700" fill="#172b40">Still overlaps</text>
+<text x="1180" y="133" font-size="15" text-anchor="middle" font-weight="700" fill="#172b40">at zero gap¹</text>
+<rect x="24" y="151" width="1230" height="28" fill="#eaf1f7"/>
+<text x="34" y="171" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Plate 1    ·    7 conflicting pairs    ·    44.23 mm²</text>
+<line x1="578" y1="180" x2="578" y2="383" stroke="#526780" stroke-width="1" stroke-dasharray=""/>
+<line x1="650" y1="180" x2="650" y2="383" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="722" y1="180" x2="722" y2="383" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="794" y1="180" x2="794" y2="383" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="866" y1="180" x2="866" y2="383" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="938" y1="180" x2="938" y2="383" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="1010" y1="180" x2="1010" y2="383" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<rect x="24" y="184" width="4" height="20" fill="#178376"/>
+<text x="34" y="200" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · body</text>
+<text x="304" y="200" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 3 · base</text>
+<rect x="578" y="188" width="336.47999999999996" height="13" fill="#15639c"/>
+<rect x="914.48" y="188" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="200" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">14.02</text>
+<text x="1180" y="200" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="229" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · left wing</text>
+<text x="304" y="229" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · body</text>
+<rect x="578" y="217" width="111.11999999999999" height="13" fill="#15639c"/>
+<rect x="689.12" y="217" width="161.51999999999998" height="13" fill="#c56420"/>
+<text x="1085" y="229" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">11.36</text>
+<text x="1180" y="229" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="258" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros right wing</text>
+<text x="304" y="258" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · body</text>
+<rect x="578" y="246" width="69.6" height="13" fill="#15639c"/>
+<rect x="647.6" y="246" width="134.16" height="13" fill="#c56420"/>
+<text x="1085" y="258" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">8.49</text>
+<text x="1180" y="258" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="271" width="4" height="20" fill="#178376"/>
+<text x="34" y="287" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · left wing</text>
+<text x="304" y="287" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · body</text>
+<rect x="578" y="275" width="105.11999999999999" height="13" fill="#15639c"/>
+<rect x="683.12" y="275" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="287" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">4.38</text>
+<text x="1180" y="287" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="300" width="4" height="20" fill="#178376"/>
+<text x="34" y="316" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros right wing</text>
+<text x="304" y="316" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · base</text>
+<rect x="578" y="304" width="44.879999999999995" height="13" fill="#15639c"/>
+<rect x="622.88" y="304" width="18.96" height="13" fill="#c56420"/>
+<text x="1085" y="316" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.66</text>
+<text x="1180" y="316" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="345" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · wing 1</text>
+<text x="304" y="345" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · body</text>
+<rect x="578" y="333" width="36.24" height="13" fill="#15639c"/>
+<rect x="614.24" y="333" width="14.16" height="13" fill="#c56420"/>
+<text x="1085" y="345" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.10</text>
+<text x="1180" y="345" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="374" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · wing 1</text>
+<text x="304" y="374" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · base</text>
+<rect x="578" y="362" width="29.279999999999998" height="13" fill="#15639c"/>
+<rect x="607.28" y="362" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="374" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">1.22</text>
+<text x="1180" y="374" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<line x1="578" y1="383" x2="1010" y2="383" stroke="#9eafbf" stroke-width="1" stroke-dasharray=""/>
+<rect x="24" y="393" width="1230" height="28" fill="#eaf1f7"/>
+<text x="34" y="413" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Plate 2    ·    11 conflicting pairs    ·    23.47 mm²</text>
+<line x1="578" y1="422" x2="578" y2="741" stroke="#526780" stroke-width="1" stroke-dasharray=""/>
+<line x1="650" y1="422" x2="650" y2="741" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="722" y1="422" x2="722" y2="741" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="794" y1="422" x2="794" y2="741" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="866" y1="422" x2="866" y2="741" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="938" y1="422" x2="938" y2="741" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="1010" y1="422" x2="1010" y2="741" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<rect x="24" y="426" width="4" height="20" fill="#178376"/>
+<text x="34" y="442" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros left wing</text>
+<text x="304" y="442" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 3 · body with rock</text>
+<rect x="578" y="430" width="138.96" height="13" fill="#15639c"/>
+<rect x="716.96" y="430" width="43.44" height="13" fill="#c56420"/>
+<text x="1085" y="442" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">7.60</text>
+<text x="1180" y="442" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="471" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros base</text>
+<text x="304" y="471" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · left wing</text>
+<rect x="578" y="459" width="63.599999999999994" height="13" fill="#15639c"/>
+<rect x="641.6" y="459" width="44.16" height="13" fill="#c56420"/>
+<text x="1085" y="471" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">4.49</text>
+<text x="1180" y="471" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="500" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros body with wings</text>
+<text x="304" y="500" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · wing 2</text>
+<rect x="578" y="488" width="35.28" height="13" fill="#15639c"/>
+<rect x="613.28" y="488" width="35.28" height="13" fill="#c56420"/>
+<text x="1085" y="500" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.94</text>
+<text x="1180" y="500" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="513" width="4" height="20" fill="#178376"/>
+<text x="34" y="529" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · left wing</text>
+<text x="304" y="529" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · right wing</text>
+<rect x="578" y="517" width="53.519999999999996" height="13" fill="#15639c"/>
+<rect x="631.52" y="517" width="4.8" height="13" fill="#c56420"/>
+<text x="1085" y="529" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.43</text>
+<text x="1180" y="529" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="558" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros body with wings</text>
+<text x="304" y="558" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · left wing</text>
+<rect x="578" y="546" width="50.879999999999995" height="13" fill="#15639c"/>
+<rect x="628.88" y="546" width="2.16" height="13" fill="#c56420"/>
+<text x="1085" y="558" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.21</text>
+<text x="1180" y="558" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="571" width="4" height="20" fill="#178376"/>
+<text x="34" y="587" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros body with wings</text>
+<text x="304" y="587" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros head</text>
+<rect x="578" y="575" width="35.04" height="13" fill="#15639c"/>
+<rect x="613.04" y="575" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="587" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">1.46</text>
+<text x="1180" y="587" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="616" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · left wing</text>
+<text x="304" y="616" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 3 · body with rock</text>
+<rect x="578" y="604" width="3.5999999999999996" height="13" fill="#15639c"/>
+<rect x="581.6" y="604" width="23.759999999999998" height="13" fill="#c56420"/>
+<text x="1085" y="616" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">1.14</text>
+<text x="1180" y="616" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="645" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros base</text>
+<text x="304" y="645" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros left wing</text>
+<rect x="578" y="633" width="17.04" height="13" fill="#15639c"/>
+<rect x="595.04" y="633" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="645" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">0.71</text>
+<text x="1180" y="645" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<rect x="24" y="658" width="4" height="20" fill="#178376"/>
+<text x="34" y="674" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · wing 2</text>
+<text x="304" y="674" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · base</text>
+<rect x="578" y="662" width="11.04" height="13" fill="#15639c"/>
+<rect x="589.04" y="662" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="674" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">0.46</text>
+<text x="1180" y="674" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<rect x="24" y="687" width="4" height="20" fill="#178376"/>
+<text x="34" y="703" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros base</text>
+<text x="304" y="703" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · tail</text>
+<rect x="578" y="691" width="0" height="13" fill="#15639c"/>
+<rect x="578" y="691" width="0.48" height="13" fill="#c56420"/>
+<text x="1085" y="703" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">0.02</text>
+<text x="1180" y="703" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<text x="34" y="732" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · right wing</text>
+<text x="304" y="732" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · base</text>
+<rect x="578" y="720" width="0.24" height="13" fill="#15639c"/>
+<rect x="578.24" y="720" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="732" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">0.01</text>
+<text x="1180" y="732" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<line x1="578" y1="741" x2="1010" y2="741" stroke="#9eafbf" stroke-width="1" stroke-dasharray=""/>
+<rect x="24" y="751" width="1230" height="28" fill="#eaf1f7"/>
+<text x="34" y="771" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Plate 3    ·    7 conflicting pairs    ·    37.53 mm²</text>
+<line x1="578" y1="780" x2="578" y2="983" stroke="#526780" stroke-width="1" stroke-dasharray=""/>
+<line x1="650" y1="780" x2="650" y2="983" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="722" y1="780" x2="722" y2="983" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="794" y1="780" x2="794" y2="983" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="866" y1="780" x2="866" y2="983" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="938" y1="780" x2="938" y2="983" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="1010" y1="780" x2="1010" y2="983" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="34" y="800" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · right wing</text>
+<text x="304" y="800" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Outworld Vanguard 1 · body</text>
+<rect x="578" y="788" width="275.52" height="13" fill="#15639c"/>
+<rect x="853.52" y="788" width="121.67999999999999" height="13" fill="#c56420"/>
+<text x="1085" y="800" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">16.55</text>
+<text x="1180" y="800" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="813" width="4" height="20" fill="#178376"/>
+<text x="34" y="829" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 2 · base</text>
+<text x="304" y="829" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Outworld Vanguard 1 · body</text>
+<rect x="578" y="817" width="204.72" height="13" fill="#15639c"/>
+<rect x="782.72" y="817" width="72" height="13" fill="#c56420"/>
+<text x="1085" y="829" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">11.53</text>
+<text x="1180" y="829" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<text x="34" y="858" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · base</text>
+<text x="304" y="858" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Outworld Vanguard 1 · body</text>
+<rect x="578" y="846" width="97.44" height="13" fill="#15639c"/>
+<rect x="675.44" y="846" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="858" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">4.06</text>
+<text x="1180" y="858" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="871" width="4" height="20" fill="#178376"/>
+<text x="34" y="887" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · body</text>
+<text x="304" y="887" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · head</text>
+<rect x="578" y="875" width="57.839999999999996" height="13" fill="#15639c"/>
+<rect x="635.84" y="875" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="887" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.41</text>
+<text x="1180" y="887" font-size="15" text-anchor="middle" font-weight="600" fill="#172b40">Yes</text>
+<rect x="24" y="900" width="4" height="20" fill="#178376"/>
+<text x="34" y="916" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros tail</text>
+<text x="304" y="916" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · base</text>
+<rect x="578" y="904" width="43.199999999999996" height="13" fill="#15639c"/>
+<rect x="621.2" y="904" width="8.4" height="13" fill="#c56420"/>
+<text x="1085" y="916" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">2.15</text>
+<text x="1180" y="916" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<rect x="24" y="929" width="4" height="20" fill="#178376"/>
+<text x="34" y="945" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · right wing</text>
+<text x="304" y="945" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · base</text>
+<rect x="578" y="933" width="12.48" height="13" fill="#15639c"/>
+<rect x="590.48" y="933" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="945" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">0.52</text>
+<text x="1180" y="945" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<text x="34" y="974" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · head</text>
+<text x="304" y="974" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Outworld Vanguard 1 · body</text>
+<rect x="578" y="962" width="7.4399999999999995" height="13" fill="#15639c"/>
+<rect x="585.44" y="962" width="0" height="13" fill="#c56420"/>
+<text x="1085" y="974" font-size="15" text-anchor="end" font-weight="600" fill="#172b40">0.31</text>
+<text x="1180" y="974" font-size="15" text-anchor="middle" font-weight="400" fill="#617388">No</text>
+<line x1="578" y1="983" x2="1010" y2="983" stroke="#9eafbf" stroke-width="1" stroke-dasharray=""/>
+<rect x="34" y="1008" width="17" height="13" fill="#15639c"/>
+<text x="60" y="1020" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">0–36.83 mm</text>
+<rect x="229" y="1008" width="17" height="13" fill="#c56420"/>
+<text x="256" y="1020" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">36.83–73.67 mm</text>
+<rect x="470" y="1006" width="5" height="17" fill="#178376"/>
+<text x="487" y="1020" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">12 pairs sharing no pieces. At least one piece must move in each pair.</text>
+<text x="34" y="1057" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">No overlap occurred above 73.67 mm. Each 0.1 mm pixel counts separately per pair and band. This is projected area, not volume.</text>
+<text x="34" y="1087" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">¹ The final column tests 16 height bands without spacing padding. A projected overlap does not prove physical mesh intersection.</text>
+<text x="34" y="1117" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">Numbers after names indicate pose. Only pairs still overlapping on the fine grid appear here.</text>
+</g>
+</svg>
