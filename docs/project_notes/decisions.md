@@ -530,6 +530,16 @@ piece at a time. [Umetani et al.](https://www.keisu.t.u-tokyo.ac.jp/data/2008/ME
 provide precedent for minimizing overlap inside a fixed container.
 We use raster intersections across height bands and multiple plates.
 
+### Experiment: Successive halving with paired orders (2026-12-22)
+
+Keep [#28](https://github.com/jaydee829/plate-packer/pull/28) offline.
+For each first piece, compare the usual second piece with one about
+halfway around the circular difficulty ranking. Keep the rest in order.
+Rank by best unweighted overlap, then current overlap and original
+index. Keep half rounded up. Double the cumulative budget while retaining
+poses, penalties and random state. The last survivor receives one more
+stage. This favors early progress and can eliminate late improvements.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

@@ -13,6 +13,8 @@ This file tracks important project configuration, constants, and environment det
 
 - The band probe's `--fixed-sweeps N` tries every starting piece on a fixed plate budget. Repeat `--first ID` to restrict starts by zero-based piece ID. Failed starts save only overlap history and error status.
 
+- The offline band probe's `--halving N` uses two second-piece choices per starter and begins with N sweeps. The final budget is N times the smallest power of two at least as large as the starting order count.
+
 ## Local Development
 - **OS / Runtime**: Windows 11, Python 3.11+
 - **Primary Workflow**: CLI tool (planned): folder of supported STLs + printer config in → `plate_01.stl`, `plate_02.stl`, … + layout report out
