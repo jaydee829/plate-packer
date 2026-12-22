@@ -12,6 +12,16 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-22 - Open investigation: Does halving prune promising orders too early?
+
+Compare the [#28](https://github.com/jaydee829/plate-packer/pull/28)
+best-overlap rule with recent improvement rate and geometric diversity,
+alone and together. Test whether reversed starters with matching traces
+actually reach equivalent layouts before deduplicating. At equal compute
+across multiple seeds, continue a sample of discarded orders to measure
+late improvements, missed fits and redundant work. Track verified fits,
+best overlap and elapsed time. This is pending the residual overlap audit.
+
 ### 2026-12-22 - [PR #28](https://github.com/jaydee829/plate-packer/pull/28) Successive halving on Tome
 
 On three plates at requested 0.5 mm, four height bands and seed 0,
