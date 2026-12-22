@@ -9,6 +9,7 @@ from runpy import run_path
 import numpy as np
 import pytest
 
+from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
 from plate_packer.feedback import repair
 from plate_packer.packer import Placement
@@ -70,3 +71,18 @@ def test_rotation_requires_joint_and_reaches_both_orders(
             sorted(h.get("joint", {}).get("rotated", [])) == [0, 1]
             for h in result[label]["history"]
         )
+
+    args.extend(["--spacing-mm", "0.5"])
+
+    def prepare(*params: object) -> tuple[Geometry, Geometry, int]:
+        assert isinstance(params[1], PackConfig) and params[1].spacing_mm == 0.5
+        assert params[4] == 1.0
+        return g, g, 1
+
+    monkeypatch.setitem(main.__globals__, "_prepare", prepare)
+    main()
+    report = json.loads(out.read_text())
+    assert report["spacing_mm"] == 0.5
+    assert report["radius_px"] == 3
+    assert report["bands"][0]["mandatory_px"] == 3
+    assert report["probes"][0]["joint"] == 0

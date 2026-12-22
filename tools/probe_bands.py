@@ -27,7 +27,7 @@ from plate_packer.feedback import repair
 from plate_packer.footprint import DETECTOR_VERSION
 from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
 from plate_packer.improve import _prerotate_paired, _scale_placements
-from plate_packer.loading import conservative_downsample, prepare_mask
+from plate_packer.loading import conservative_downsample, dilation_radius_px, prepare_mask
 from plate_packer.packer import Placement
 
 
@@ -46,7 +46,7 @@ def _borders(cfg: PackConfig) -> tuple[np.ndarray, np.ndarray, int]:
 
 
 def _prepare(
-    files: list[Path], cfg: PackConfig, cache: Path, cuts: np.ndarray
+    files: list[Path], cfg: PackConfig, cache: Path, cuts: np.ndarray, angle_spacing: float
 ) -> tuple[Geometry, Geometry, int]:
     res = cfg.working_res_mm
     border, coarse, factor = _borders(cfg)
@@ -77,9 +77,14 @@ def _prepare(
         bodies.append(body)
         fulls.append(full)
         fields.append(field)
+        # Keep the original angle list and order for matched spacing trials.
+        angle_mask = body
+        if angle_spacing != cfg.spacing_mm:
+            kind = "model_body" if cfg.support_aware else "full_shadow"
+            angle_mask = prepare_mask(doc, angle_spacing, res, kind=kind)[0]
         angles.append(
             angle_candidates(
-                body,
+                angle_mask,
                 cap=cfg.angle_cap,
                 min_edge_frac=cfg.min_edge_frac,
                 safety_grid=cfg.safety_grid,
@@ -106,6 +111,11 @@ def main() -> None:
     for name in ("layout", "config", "footprints-dir", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--plates", type=int, default=3)
+    parser.add_argument(
+        "--spacing-mm",
+        type=float,
+        help="Reduce spacing while retaining the config's angle candidates",
+    )
     parser.add_argument(
         "--joint",
         action="store_true",
@@ -137,6 +147,11 @@ def main() -> None:
         parser.error("need an existing config and positive plate and trial counts")
     start = perf_counter()
     cfg = load_config(args.config)
+    angle_spacing = cfg.spacing_mm
+    if args.spacing_mm is not None:
+        if not 0 <= args.spacing_mm <= angle_spacing:
+            parser.error("spacing must be between zero and the configured gap")
+        cfg = replace(cfg, spacing_mm=args.spacing_mm)
     count = cfg.z_bands
     rows = sorted(
         json.loads(args.layout.read_text(encoding="utf-8")), key=lambda r: r["placement"]["piece"]
@@ -153,12 +168,15 @@ def main() -> None:
             parser.error("repair requires coarse-aligned placements")
     cuts = _job_cuts(files, count)
     print("Cuts", cuts)
-    fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts)
+    fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts, angle_spacing)
     validate_layout(fine, baseline, (1 << count) - 1)
     capacity = int((fine.border == 0).sum())
     bands = []
     probes = []
     result = dict(
+        spacing_mm=cfg.spacing_mm,
+        angle_spacing_mm=angle_spacing,
+        radius_px=dilation_radius_px(cfg.spacing_mm, cfg.working_res_mm),
         files=[p.name for p in files],
         cuts_mm=cuts.tolist(),
         capacity_px=capacity,
@@ -177,6 +195,22 @@ def main() -> None:
     save()
     if args.feedback_steps:
         initial = [replace(p, row=p.row // factor, col=p.col // factor) for p in baseline]
+        validate_layout(coarse, initial, (1 << count) - 1)
+        if args.spacing_mm is not None:
+            for k in range(count):
+                mandatory, bound = area_bound(fine, 1 << k)
+                shadow = sum(int(fine.plane(p.piece, p.angle, 1 << k).sum()) for p in baseline)
+                bands.append(
+                    dict(mandatory_px=mandatory, lower_bound=bound, summed_shadow_px=shadow)
+                )
+                print("Band", k + 1, bands[-1])
+            save()
+            for p in baseline:
+                if p.plate >= args.plates:
+                    counts, joint = legal_counts(fine, baseline, p.piece, args.plates, count)
+                    probes.append(dict(piece=p.piece, counts=counts, joint=joint))
+                    print(files[p.piece].name, counts, joint)
+                    save()
         for reverse, enabled in product((False, True), (True, False)):
             label = "adaptive" if enabled else "fixed"
             if reverse:
