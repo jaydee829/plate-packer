@@ -149,7 +149,15 @@ def main() -> None:
         type=int,
         help="Try each piece first on fixed plates with this many global sweeps",
     )
+    parser.add_argument(
+        "--first",
+        type=int,
+        action="append",
+        help="Restrict fixed starts to these zero-based piece IDs (repeatable)",
+    )
     args = parser.parse_args()
+    if args.first and args.fixed_sweeps is None:
+        parser.error("--first requires --fixed-sweeps")
     if args.fixed_sweeps is not None and (
         args.fixed_sweeps < 0 or args.fresh or args.feedback_steps
     ):
@@ -175,6 +183,8 @@ def main() -> None:
     )
     if count < 2 or not rows:
         parser.error("need a nonempty multiband job")
+    if args.first and not set(args.first).issubset(range(len(rows))):
+        parser.error("first piece outside the job")
     files = [Path(r["file"]) for r in rows]
     baseline = [Placement(**r["placement"]) for r in rows]
     if args.feedback_steps:
@@ -218,7 +228,23 @@ def main() -> None:
         result["sweeps"] = args.fixed_sweeps
         base = seed_order([v[0.0] for v in fine.bodies], cfg.ordering)
         for order in first_orders(base):
-            ps, history = search(coarse, order, args.plates, count, args.fixed_sweeps, cfg.seed)
+            if args.first and order[0] not in args.first:
+                continue
+            try:
+                ps, history = search(coarse, order, args.plates, count, args.fixed_sweeps, cfg.seed)
+            except ValueError as exc:
+                print("Coarse search rejected", order[0], exc)
+                runs.append(
+                    dict(
+                        order=order,
+                        overlap=[],
+                        layout=None,
+                        fine_valid=False,
+                        replay_error=f"coarse: {exc}",
+                    )
+                )
+                save()
+                continue
             final = None
             error = None
             if ps is not None:

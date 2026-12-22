@@ -107,6 +107,28 @@ def test_rotation_requires_joint_and_reaches_both_orders(
     assert sorted(row["order"][0] for row in runs) == [0, 1]
     assert all(row["layout"] is None and not row["fine_valid"] for row in runs)
 
+    def squares(size: int) -> Geometry:
+        variants = [{0.0: np.ones((size, size), np.uint8)} for _ in ps]
+        return Geometry(variants, variants, variants, np.zeros((size, 2 * size), np.uint8))
+
+    monkeypatch.setitem(main.__globals__, "_prepare", lambda *_: (squares(2), squares(1), 2))
+    args.extend(["--first", "1"])
+    main()
+    runs = json.loads(out.read_text())["fixed_search"]
+    assert len(runs) == 1 and runs[0]["fine_valid"]
+    assert [(p["piece"], p["col"]) for p in runs[0]["layout"]] == [(0, 2), (1, 0)]
+
+    from plate_packer import fixed_search
+
+    def reject(*args: object) -> None:
+        raise ValueError("invalid coarse pose")
+
+    monkeypatch.setattr(fixed_search, "validate_layout", reject)
+    del args[-2:]
+    main()
+    runs = json.loads(out.read_text())["fixed_search"]
+    assert len(runs) == 2 and all("invalid coarse pose" in r["replay_error"] for r in runs)
+
 
 def test_spacing_rebuilds_rasters_but_preserves_original_angle_candidates(tmp_path: Path) -> None:
     import trimesh
