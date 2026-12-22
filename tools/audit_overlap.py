@@ -69,7 +69,20 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("layout", "trace", "config", "footprints-dir", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
+    parser.add_argument(
+        "--displace-rounds",
+        type=int,
+        default=0,
+        help="Joint translation passes on the fine grid, up to 3 mm per axis per pass",
+    )
+    parser.add_argument(
+        "--mesh-audit",
+        action="store_true",
+        help="Measure surface distances for fine-grid conflict pairs (requires python-fcl)",
+    )
     args = parser.parse_args()
+    if args.displace_rounds < 0:
+        parser.error("expected nonnegative displacement rounds")
     trace = json.loads(args.trace.read_text(encoding="utf-8"))
     rows = sorted(
         json.loads(args.layout.read_text(encoding="utf-8")), key=lambda r: r["placement"]["piece"]
@@ -105,7 +118,7 @@ def main() -> None:
     if sum(r["coarse"] for r in pairs) != history[step]:
         raise ValueError("reconstructed score mismatch")
     scaled = _scale_placements(ps, factor)
-    report = dict(
+    report: dict = dict(
         step=step,
         cuts_mm=cuts.tolist(),
         trace_includes_resolutions=all(k in trace for k in ("working_res_mm", "coarse_res_mm")),
@@ -122,6 +135,36 @@ def main() -> None:
     save()
     print("Matched", step + 1, "scores. Fine total", sum(r["fine"] for r in pairs))
     radius = round(3 / cfg.working_res_mm)
+    if args.displace_rounds or args.mesh_audit:
+        from plate_packer.displacement import displace
+        from plate_packer.mesh_audit import audit_pairs
+
+        del coarse
+        if args.displace_rounds:
+            moved, history = displace(
+                fine, scaled, cfg.z_bands, rounds=args.displace_rounds, radius=radius
+            )
+            remaining = conflicts(fine, moved, cfg.z_bands)
+            report["radius_px_per_round"] = radius
+            report["displacement"] = history
+            report["remaining"] = [
+                dict(i=i, j=j, plate=moved[i].plate + 1, band=b.bit_length(), fine=n)
+                for (i, j, b), n in remaining.items()
+            ]
+            save()
+            print("Displacement", history[-1])
+        if args.mesh_audit:
+
+            def measure(layout: list[Placement], rows: list[dict]) -> list[dict]:
+                ids = sorted({(r["i"], r["j"]) for r in rows if r["fine"]})
+                return audit_pairs(files, layout, cfg, args.footprints_dir, ids)
+
+            report["mesh_before"] = measure(scaled, pairs)
+            save()
+            if args.displace_rounds:
+                report["mesh_after"] = measure(moved, report["remaining"])
+                save()
+        return
     report["window_px"] = radius
     report["clearance_px"] = local_clearance(fine, scaled, cfg.z_bands, radius)
     save()

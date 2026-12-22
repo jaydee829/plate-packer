@@ -132,6 +132,23 @@ def test_finer_bands_and_unpadded_diagnostic_use_same_canvas(
     assert sum(r["coarse"] for r in result["pairs"]) == history[0]
     assert result["refined"]
     assert all(r["original_band"] == (r["band"] - 1) // 4 + 1 for r in result["refined"])
+    from plate_packer import mesh_audit
+
+    calls = []
+
+    def measure(files: list, poses: list, cfg: PackConfig, cache: Path, pairs: list) -> list:
+        calls.append(pairs)
+        return [dict(i=i, j=j) for i, j in pairs]
+
+    monkeypatch.setattr(mesh_audit, "audit_pairs", measure)
+    sys.argv.extend(["--displace-rounds", "1", "--mesh-audit"])
+    audit["main"]()
+    trial = json.loads(report.read_text())
+    assert trial["displacement"][0]["overlap"] == sum(r["fine"] for r in result["pairs"])
+    assert trial["displacement"][-1]["overlap"] == sum(r["fine"] for r in trial["remaining"])
+    assert not trial["displacement"][-1]["valid"]
+    assert calls == [[(0, 1)], [(0, 1)]]
+    assert trial["mesh_before"] == trial["mesh_after"] == [{"i": 0, "j": 1}]
     data["working_res_mm"] = 0.2
     trace.write_text(json.dumps(data))
     with pytest.raises(SystemExit):
