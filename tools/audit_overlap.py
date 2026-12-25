@@ -107,7 +107,12 @@ def main() -> None:
         metavar=("PIECE", "MOVER", "DY", "DX"),
         help="After mesh steps, shift MOVER by fine pixels and reseat PIECE (zero-based IDs)",
     )
+    parser.add_argument(
+        "--verify-chain", type=Path, help="Audit absolute JSON moves after mesh steps"
+    )
     args = parser.parse_args()
+    if args.verify_chain and (not args.mesh_step_px or args.reinsert):
+        parser.error("--verify-chain requires mesh steps and excludes --reinsert")
     if args.reinsert and not args.mesh_step_px:
         parser.error("--reinsert requires --mesh-step-px")
     if args.escape_radius_px is not None and (args.escape_radius_px < 1 or not args.mesh_step_px):
@@ -216,6 +221,14 @@ def main() -> None:
                         contacts,
                         args.escape_radius_px,
                     ),
+                )
+                save()
+            if args.verify_chain:
+                from plate_packer.mesh_reinsert import verify_chain
+
+                moves = json.loads(args.verify_chain.read_text(encoding="utf-8"))
+                report["chain_check"] = verify_chain(
+                    files, start, cfg, args.footprints_dir, fine, moves
                 )
                 save()
             if args.reinsert:

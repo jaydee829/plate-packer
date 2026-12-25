@@ -172,8 +172,57 @@ def test_reinsert_across_plates_excludes_old_pose(tmp_path: Path) -> None:
     poses = [Placement(0, 0, 0, 0, 0), Placement(1, 0, 0, 9, 0), Placement(2, 1, 0, 0, 0)]
     # A shift toward the old anchor precludes any seat on plate one.
     trials = reinsert([path] * 3, poses, cfg, tmp_path, g, 0, 1, 0, -2)
-    assert trials["trials"][0]["seats"] == []
-    assert (0, 16) in trials["trials"][1]["seats"]
+    by_plate = {r["plate"]: r["seats"] for r in trials["trials"]}
+    assert by_plate[1] == []
+    assert (0, 16) in by_plate[2]
     assert poses[1].col == 9 and not trials["certified"]
     with pytest.raises(ValueError, match="border"):
         reinsert([path] * 3, poses, cfg, tmp_path, g, 0, 1, 0, -10)
+
+
+@pytest.mark.parametrize("native", [False, True])
+def test_mesh_witness_agrees_with_millimeter_gap(tmp_path: Path, native: bool) -> None:
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.footprint_io import load_doc
+    from plate_packer.loading import prepare_mask
+    from plate_packer.mesh_reinsert import screen
+
+    path = _piece(tmp_path, "offset.stl", True)
+    cfg = PackConfig(plate_mm=(10.0, 6.0), spacing_mm=0.5, support_aware=True)
+    doc = load_doc(tmp_path, file_sha256(path))
+    mask, _ = prepare_mask(doc, 0.5, 0.1)
+    masks = [{0.0: mask} for _ in range(2)]
+    g = Geometry(masks, masks, masks, np.zeros((60, 100), np.uint8))
+    resident = Placement(0, 0, 7, 13, 0)
+    close = Placement(1, 0, 7, 25, 0)
+    far = Placement(1, 0, 7, 29, 0)
+    costs = screen([path, path], [resident, close], cfg, tmp_path, g, 1, [5.5])
+    assert costs[0, 0.0][7, 25] > 0
+    assert costs[0, 0.0][7, 29] == 0
+    if native:
+        pytest.importorskip("fcl")
+        for pose, expected in [(close, 0.2), (far, None)]:
+            (row,) = audit_pairs([path, path], [resident, pose], cfg, tmp_path, [(0, 1)])
+            assert row["distance_mm"] == pytest.approx(expected, abs=1e-5)
+
+
+def test_chain_audits_stationary_neighbors_and_preserves_input(tmp_path: Path) -> None:
+    pytest.importorskip("fcl")
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_reinsert import verify_chain
+
+    path = _piece(tmp_path, "a.stl", True)
+    cfg = PackConfig(plate_mm=(10.0, 2.7), spacing_mm=0.5, support_aware=True)
+    masks = [{0.0: np.ones((27, 47), np.uint8)} for _ in range(3)]
+    g = Geometry(masks, masks, masks, np.zeros((27, 100), np.uint8))
+    ps = [Placement(i, 0, 0, i * 9, 0.0) for i in range(3)]
+    moves = [dict(piece=2, row=0, col=40, angle=0.0)]
+    result = verify_chain([path] * 3, ps, cfg, tmp_path, g, moves)
+    assert result["pairs_checked"] == 3 and not result["certified"]
+    (row,) = result["violations"]
+    assert (row["i"], row["j"]) == (0, 1)
+    assert ps[2].col == 18
+    with pytest.raises(ValueError):
+        verify_chain([path] * 3, ps, cfg, tmp_path, g, moves * 2)
+    with pytest.raises(ValueError):
+        verify_chain([path] * 3, ps, cfg, tmp_path, g, [dict(piece=2, row=0, col=62, angle=0.0)])

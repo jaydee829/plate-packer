@@ -1,6 +1,8 @@
 """Screen fixed-resident reinsertion anchors with surface-point witnesses."""
 
+import logging
 from dataclasses import replace
+from itertools import combinations
 from math import sqrt
 from pathlib import Path
 
@@ -10,6 +12,7 @@ from scipy.signal import fftconvolve
 
 from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
+from plate_packer.feedback import conflicts
 from plate_packer.mesh_audit import _pose, _surface, audit_pairs
 from plate_packer.mesh_refine import Offset, PairDistances, _pair_distances
 from plate_packer.packer import Placement, legal_placement_map
@@ -22,6 +25,10 @@ def _points(
     xy = np.rint(layer[:, :2] / res).astype(int)
     x, y = xy.T
     keep = (x >= 0) & (x < shape[1]) & (y >= 0) & (y < shape[0])
+    if not keep.all():
+        logging.getLogger(__name__).debug(
+            "Dropped %d out-of-mask samples at z=%g", (~keep).sum(), z
+        )
     mask = np.zeros(shape, np.uint8)
     mask[y[keep], x[keep]] = 1
     return mask
@@ -148,18 +155,19 @@ def check_anchors(
         residents.sort(key=lambda p: p.piece != locked)
         y, x = map(int, (anchors.min(axis=0) + anchors.max(axis=0)) // 2)
         center = Placement(piece, plate, y, x, angle)
-        offsets = [(int(r) - y, int(c) - x) for r, c in anchors]
         query = _pair_distances(files, [center, *residents], cfg, cache)
-        hits = _classify(offsets, [p.piece for p in residents], query, cfg.spacing_mm, locked)
+        for first in range(0, len(anchors), 4096):
+            offsets = [(int(r) - y, int(c) - x) for r, c in anchors[first : first + 4096]]
+            hits = _classify(offsets, [p.piece for p in residents], query, cfg.spacing_mm, locked)
+            for (dy, dx), blockers in zip(offsets, hits, strict=True):
+                if blockers is None:
+                    continue
+                anchor = (y + dy, x + dx)
+                if blockers:
+                    row["next_blockers"].setdefault(blockers[0], []).append(anchor)
+                else:
+                    row["seats"].append(anchor)
         del query
-        for (dy, dx), blockers in zip(offsets, hits, strict=True):
-            if blockers is None:
-                continue
-            anchor = (y + dy, x + dx)
-            if blockers:
-                row["next_blockers"].setdefault(blockers[0], []).append(anchor)
-            else:
-                row["seats"].append(anchor)
     return trials
 
 
@@ -176,8 +184,9 @@ def reinsert(
 ) -> dict:
     """Test seats for a single ejected piece after shifting a neighbor.
 
-    A seat only certifies the moving pair's local surface checks. Other
+    Seats pass local mesh spacing checks. The masks enforce borders only. Other
     conflicts, solid containment and production validation remain separate.
+    The six fixed Z samples use slabs half the requested spacing high.
     Secondary blockers are reported only for poses that survive screening.
     """
     poses = {p.piece: p for p in layout}
@@ -216,4 +225,50 @@ def reinsert(
         spacing_mm=cfg.spacing_mm,
         slab_starts_mm=layers,
         trials=check_anchors(files, shifted, cfg, cache, piece, mover, costs),
+    )
+
+
+def verify_chain(
+    files: list[Path],
+    layout: list[Placement],
+    cfg: PackConfig,
+    cache: Path,
+    g: Geometry,
+    moves: list[dict],
+) -> dict:
+    """Apply proposed absolute grid anchors and audit every pair on the affected plates."""
+    poses = {p.piece: p for p in layout}
+    if len(poses) != len(layout) or set(poses) != set(range(len(files))) or not moves:
+        raise ValueError("Expected a complete layout and nonempty move list")
+    changed = set()
+    for move in moves:
+        if set(move) != {"piece", "row", "col", "angle"}:
+            raise ValueError("Expected piece, row, col and angle")
+        i, y, x, a = (move[k] for k in ("piece", "row", "col", "angle"))
+        if (
+            not all(isinstance(n, int) for n in (i, y, x))
+            or i not in poses
+            or i in changed
+            or a not in g.full[i]
+        ):
+            raise ValueError("Invalid piece, repeat, coordinates or angle")
+        full = g.full[i][a]
+        h, w = full.shape
+        region = g.border[y : y + h, x : x + w]
+        if min(y, x) < 0 or region.shape != full.shape or (region & (full != 0)).any():
+            raise ValueError("Move crosses plate border")
+        poses[i] = replace(poses[i], row=y, col=x, angle=a)
+        changed.add(i)
+    plates = {poses[i].plate for i in changed}
+    affected = [p for p in poses.values() if p.plate in plates]
+    pairs = [(p.piece, q.piece) for p, q in combinations(affected, 2) if p.plate == q.plate]
+    rows = audit_pairs(files, affected, cfg, cache, pairs)
+    bad = [r for r in rows if r["distance_mm"] is not None and r["distance_mm"] < cfg.spacing_mm]
+    return dict(
+        certified=False,
+        plates=sorted(k + 1 for k in plates),
+        moves=moves,
+        pairs_checked=len(rows),
+        violations=bad,
+        fine_hits=sum(conflicts(g, affected, cfg.z_bands).values()),
     )

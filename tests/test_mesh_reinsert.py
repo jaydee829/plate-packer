@@ -1,6 +1,9 @@
 """Check mesh witness screening and the reinsertion search."""
 
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 from plate_packer.mesh_reinsert import _points, _scores
 
@@ -44,3 +47,23 @@ def test_reinsertion_keeps_shifted_piece_and_checks_other_residents() -> None:
         [8],
         None,
     ]
+
+
+def test_weak_screen_batches_without_losing_anchors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    from plate_packer.config import PackConfig
+    from plate_packer.mesh_refine import Offset
+    from plate_packer.mesh_reinsert import check_anchors
+    from plate_packer.packer import Placement
+
+    def query(i: int, j: int, offsets: list[Offset]) -> list[float]:
+        assert len(offsets) <= 4096
+        return [0.5] * len(offsets)
+
+    monkeypatch.setattr("plate_packer.mesh_reinsert._pair_distances", lambda *args: query)
+    ps = [Placement(i, 0, 0, 0, 0.0) for i in range(2)]
+    (row,) = check_anchors(
+        [], ps, PackConfig(spacing_mm=0.5), tmp_path, 0, 1, {(0, 0.0): np.zeros((65, 65))}
+    )
+    assert row["checked"] == len(set(row["seats"])) == 65 * 65
