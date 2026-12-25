@@ -12,6 +12,58 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #22](https://github.com/jaydee829/plate-packer/pull/22) Independent height bands on the 30-piece Tome set
+
+Replayed the four-band baseline from #18 on 0abd19c with 28 fixed
+residents on plates 1–3. Each overflow piece had zero legal poses
+with all four bands enforced together. Neither the Armaros right wing nor its tail
+had a legal pose even when checking only the bottom band. Checking
+only the second band also blocked both. A repair must open space in
+both bands at the same pose for each new piece.
+
+| Height (mm) | Active pieces | Mandatory area / three plates | Area lower bound (plates) | Best independent plate loads | Legal wing poses | Legal tail poses |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| 0–36.83 | 30 | 65.42% | 2 | 7, 8, 11, 4 | 0 | 0 |
+| 36.83–73.67 | 30 | 52.87% | 2 | 10, 11, 9 | 0 | 0 |
+| 73.67–110.50 | 15 | 14.95% | 1 | 15 | 4,123,464 | 10,371,629 |
+| Above 110.50 | 5 | 2.00% | 1 | 5 | 16,264,792 | 21,407,484 |
+
+Pose counts enumerate plate, candidate angle and 0.1 mm anchor with
+full boundary checks, inserting each piece separately. The tail has
+no material in the top band. Area sums the minimum over angles for
+each piece after excluding fusible raft pixels. Each plate has
+2,403,400 usable pixels. The largest mandatory footprints at zero
+degrees in the lowest band were the Vulduk pose 2 base, Armaros base
+and Kabeiroth pose 2 body. In band 2 the largest were Kabeiroth and
+Vulduk pose 2 bodies, the two residents whose removal allowed wing
+insertion in #19.
+
+Each row used 12 greedy trials at 0.4 mm with alternating bottom-left
+and contact scoring, then a 0.1 mm replay. Orders used solid area,
+full band area and eight seeded perturbations of full band area.
+Ties on plate count favor fewer pieces and then less area on the
+last plate. Only active pieces enter each search. The bottom-band
+search left four pieces on plate 4. The existing joint solution already
+leaves just two. Three plates remain an open question.
+
+Rechecking the band 2 winner in band 1 found 32 colliding pairs.
+The reverse yielded five. Both include all 30 pieces. The band 3
+winner produced 37 and 36 conflicts in bands 1 and 2. The band 4
+winner produced ten in each lower band. Those last two layouts
+concentrate a subset on one plate, so raw counts across rows are
+not directly comparable. Independent layouts are diagnostic only.
+
+The local `benchmark-4/` directory comes from the four-band run in
+[#18](https://github.com/jaydee829/plate-packer/pull/18), described below.
+Its config, layout, footprint cache and licensed Tome STLs are outside Git.
+Reproduction requires those artifacts, with the original files accessible
+at the paths in the layout. Use a fresh output path. The run took 562 s
+including input preparation and the insertion scans.
+
+```text
+uv run python tools/probe_bands.py --config benchmark-4/config.toml --layout benchmark-4/layout.json --footprints-dir footprints --out benchmark-band-analysis.json
+```
+
 ### 2026-12-21 - [PR #19](https://github.com/jaydee829/plate-packer/pull/19) Tome with four Z bands and single-resident ejections
 
 At 120122e after [#17](https://github.com/jaydee829/plate-packer/pull/17)
