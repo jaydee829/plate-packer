@@ -95,7 +95,14 @@ def main() -> None:
         type=int,
         help="Successive joint FCL steps in fine pixels, optionally after displacement",
     )
+    parser.add_argument(
+        "--escape-radius-px",
+        type=int,
+        help="Scan final mesh contacts for blockers within this fine-grid radius",
+    )
     args = parser.parse_args()
+    if args.escape_radius_px is not None and (args.escape_radius_px < 1 or not args.mesh_step_px):
+        parser.error("a positive escape radius requires --mesh-step-px")
     if args.mesh_step_px is not None and min(args.mesh_step_px) < 1:
         parser.error("expected a positive mesh translation step")
     if args.displace_rounds < 0:
@@ -182,6 +189,26 @@ def main() -> None:
                 trials.append(stats)
                 save()
                 print("Mesh refinement", stats)
+            if args.escape_radius_px:
+                from plate_packer.mesh_escape import inspect_contacts
+
+                contacts = [
+                    (row["i"], row["j"]) for row in trials[-1]["violations"] if row["after_mm"] == 0
+                ]
+                report["contact_scan"] = dict(
+                    certified=False,
+                    radius_px=args.escape_radius_px,
+                    pairs=inspect_contacts(
+                        files,
+                        start,
+                        cfg,
+                        args.footprints_dir,
+                        fine,
+                        contacts,
+                        args.escape_radius_px,
+                    ),
+                )
+                save()
         if args.mesh_audit or args.mesh_bounds_only:
 
             def measure(layout: list[Placement], rows: list[dict]) -> list[dict]:
