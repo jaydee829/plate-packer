@@ -55,6 +55,13 @@ If the candidate fails, the original packing must pass the same checks.
 If both fail, the command stops before writing plates to the output directory.
 These checks do not test self-intersection or replace slicer inspection.
 
+Use `--mesh-iterative` in place of `--mesh-refine` for a wider search.
+It allows up to 20° of rotation and uses progressively smaller steps,
+scoring positions after grid rounding. It keeps whole mesh trees in memory
+and may need several gigabytes per plate. Both options use the same
+preflight. Neither switches the normal packing search at a fixed overlap
+threshold or automatically picks a group for reinsertion.
+
 For saved experiments, add `--print-check` to a `tools/audit_overlap.py`
 run with `--verify-chain`. It records the checks in the output JSON and
 exits unsuccessfully on a failed preflight.

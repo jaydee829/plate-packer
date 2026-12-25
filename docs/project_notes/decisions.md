@@ -572,6 +572,24 @@ existing shadow and band checks and rejects ambiguous component bounds.
 This favors conservative rejection and adds memory and runtime cost.
 The default path remains unchanged. The optional backend is supplied via uv.
 
+### ADR-022: Iterative mesh search with rounded feedback (2026-12-25)
+
+The #40 trials left contacts after one local solve. The optional
+`--mesh-iterative` mode increases the continuous proposal limits to
+9 mm per axis and 20° from the input. Maximum step sizes (mm, degrees)
+are (1.6, 3), (0.65, 1), (0.25, 0.3) and (0.1, 0.08), with up to 12, 10,
+8 and 6 proposals respectively. Score rounded anchors and angles, then
+restart each level from the fewest contacts, fewest spacing failures
+and lowest summed deficit, in that order.
+
+Use whole mesh trees shared by piece and raft policy because wider
+rotations can expose surfaces outside the old search window. This
+costs memory. The coarse objective reduces the worst deficit, then the
+finer levels give each pair its own penalty to keep one difficult pair
+from leaving unrelated gaps unresolved. Target an extra 1.5 grid cells
+during optimization for rounding. ADR-021 export checks remain required.
+Group reinsertion is a separate diagnostic proposal with caller-selected IDs.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

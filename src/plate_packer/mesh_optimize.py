@@ -17,7 +17,7 @@ from plate_packer.angles import angle_candidates
 from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
 from plate_packer.export import placement_transform
-from plate_packer.feedback import _move
+from plate_packer.feedback import _move, conflicts
 from plate_packer.mesh_audit import _manager, _near, _surface
 from plate_packer.packer import Placement, rotate_bands, rotate_mask, rotate_pair
 from plate_packer.preflight import check_print
@@ -440,3 +440,51 @@ def consolidate_mesh(
     if not original["ok"]:
         raise ValueError(f"Original layout failed print checks: {original}")
     return baseline, report
+
+
+def reseed_group(
+    g: Geometry, poses: list[Placement], group: list[int], count: int
+) -> list[Placement]:
+    """Propose a new start for iterative refinement on one stalled plate.
+
+    Try each prepared orientation of the first member in both leading orders.
+    Other members retain their angles. The result may still overlap and must
+    be mesh-refined and checked before acceptance.
+    """
+    starts = {p.piece: p for p in poses}
+    if (
+        len(starts) != len(poses)
+        or len({p.plate for p in poses}) != 1
+        or len(group) < 2
+        or len(group) != len(set(group))
+        or not set(group) <= starts.keys()
+    ):
+        raise ValueError("Expected one plate and at least two distinct resident IDs")
+    pivot, second, *others = group
+    residents = [replace(p, plate=0) for p in poses if p.piece not in group]
+    best = poses
+    minimum = float("inf")
+    for angle in g.full[pivot]:
+        full, bodies = g.full.copy(), g.bodies.copy()
+        for i in group:
+            a = angle if i == pivot else starts[i].angle
+            full[i], bodies[i] = {a: full[i][a]}, {a: bodies[i][a]}
+        branch = Geometry(bodies, full, g.fields, g.border)
+        for order in (group, [second, pivot, *others]):
+            fixed = residents.copy()
+            # Reseat earlier choices once with the final neighbor present.
+            for i in [*order, *order[:-1]]:
+                fixed = [p for p in fixed if p.piece != i]
+                chosen = _move(
+                    branch, fixed, starts[i], 1, count, Counter(), Random(0), True, construct=True
+                )
+                if chosen is None:
+                    break
+                fixed.append(chosen)
+            else:
+                loss = sum(conflicts(g, fixed, count).values())
+                if loss < minimum:
+                    minimum = loss
+                    placed = {p.piece: p for p in fixed}
+                    best = [replace(placed[p.piece], plate=p.plate) for p in poses]
+    return best

@@ -193,3 +193,22 @@ def test_snapped_transform_tracks_crop_and_angle_wrap(tmp_path: Path) -> None:
     assert moved[0].row == 0 and moved[0].angle == pytest.approx(6.29)
     rebuilt = _body(file, moved[0], cfg, f, origin, 0.0)
     np.testing.assert_allclose(transform(b.center, x[0]) @ b.initial, rebuilt.initial, atol=1e-7)
+
+
+def test_group_restart_finds_rotated_seat_without_moving_resident() -> None:
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_optimize import reseed_group
+
+    # Only the left column can fit the bar. The remaining single pixel must move.
+    bar = np.ones((1, 3), np.uint8)
+    one = np.ones((1, 1), np.uint8)
+    block = np.ones((3, 2), np.uint8)
+    block[2, 1] = 0
+    variants = [{0.0: bar, 90.0: bar.T}, {0.0: one}, {0.0: block}]
+    g = Geometry(variants, variants, variants, np.zeros((3, 3), np.uint8))
+    poses = [Placement(2, 1, 0, 1, 0.0), Placement(0, 1, 1, 0, 0.0), Placement(1, 1, 2, 0, 0.0)]
+    result = reseed_group(g, poses, [0, 1], 1)
+    assert result == [poses[0], Placement(0, 1, 0, 0, 90.0), Placement(1, 1, 2, 2, 0.0)]
+    assert poses[1].angle == 0 and len(g.full[0]) == 2
+    with pytest.raises(ValueError):
+        reseed_group(g, poses, [0, 0], 1)

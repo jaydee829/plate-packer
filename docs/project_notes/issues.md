@@ -12,6 +12,40 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Iterative mesh refinement](https://github.com/jaydee829/plate-packer/tree/feat/iterative-mesh) from 1,500 hits
+
+Reused the [sweep 41 inputs](tome-handoff-poses.csv) from #40. This is
+the first crossing at 1,475 coarse hits (14,290 fine) on one winning
+order. Same 30 pieces, 9/11/10 plate split, four bands, 0.1 mm grid and
+0.5 mm spacing. The [saved poses](tome-iterative-poses.csv) use zero-based
+piece IDs, one-based plates and 0.1 mm row and column units.
+
+| Stage | Plate 1 | Plate 2 | Plate 3 | Clear pairs |
+| --- | ---: | ---: | ---: | ---: |
+| Previous joint solver | 34/36 | 43/55 | 39/45 | 116/136 |
+| Iterative solver | 36/36 | 54/55 | 45/45 | 135/136 |
+| Selected group restart and iterative retry | 36/36 | 55/55 | 45/45 | 136/136 |
+
+- Call `refine_plate(..., iterative=True)` in piece order on each plate.
+  The first pass took 467 s including audit with two workers. #40 used
+  three workers and 356 s. Different parallelism, concurrent tests and
+  solver budgets prevent a clean speed comparison.
+- The only remaining contact was the Armaros base (0) and left wing (3).
+  A two-piece attempt with 0 and 19 gave poor raster scores. We chose
+  a four-piece group using prior Tome experiments and tried alternative
+  insertion orders. This selection was manual. No final poses were copied.
+- To repeat the successful retry, prepare plate 2's automatic poses as
+  four-band Geometry, with the current and configured body angles for
+  piece 19 and only the current angle for all others. Call
+  `reseed_group(g, poses, [19, 0, 21, 23], 4)`. The best of 22 options
+  placed 19 at 112.5°. Confirmed the helper reproduced all 11 restart
+  poses. Repeat iterative refinement on plate 2 (203 s plus 47 s audit,
+  excluding group search). Leave plates 1 and 3 unchanged.
+- Build bounds passed. Finite-surface checks use python-fcl 0.7.0.11 and
+  the usual raft exception. Nonfinite triangles remain excluded. The new
+  layout has not undergone containment screening or print preflight.
+  No files were exported and the earlier inspection plates are unchanged.
+
 ### 2026-12-25 - [Tome handoff benchmark](https://github.com/jaydee829/plate-packer/tree/experiment/tome-handoff)
 
 No direct handoff to the #39 joint solver reached 136/136 pairs clear.
