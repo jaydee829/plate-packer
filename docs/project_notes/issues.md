@@ -12,6 +12,44 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #26](https://github.com/jaydee829/plate-packer/pull/26) Half-millimeter spacing on Tome
+
+Using the 30 pieces and four bands from #22, added `--spacing-mm 0.5`
+to the #24 and #25 commands. At 0.1 mm per cell this pads each XY mask
+by three cells (0.6 mm combined nominal padding). Band assignment pads
+Z by 0.25 mm per side. Permitted raft fusion still applies. Kept the
+original 1 mm candidate angles and top-left raster anchors for repair.
+Changing the mask padding can shift the physical pose slightly.
+
+The minimum mandatory material used 61.7%, 50.0%, 13.8% and 1.8% of
+three plates by band, lowest first. The lowest band used 78.8% even
+when summing its full shadows at the saved angles. These are area
+checks only. Neither the right wing nor the tail had any legal pose in
+either lower band with 28 fixed residents on the first three plates.
+
+| First insertion | Penalties | Translation 1 mm | Translation 0.5 mm | With rotation 1 mm | With rotation 0.5 mm |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Right wing | Adaptive | 414 | 734 | 481 | 731 |
+| Right wing | Fixed | 1,788 | 1,245 | 1,831 | 1,245 |
+| Tail | Adaptive | 1,793 | 1,475 | 1,793 | 1,205 |
+| Tail | Fixed | 1,783 | 1,112 | 1,783 | 1,112 |
+
+Values are minimum summed pair and band pixel overlap on the 0.4 mm
+grid. Zero is required for a fit. All eight repairs kept 11/8/9/2
+on fine replay. Each used seed 0 and 360 moves. Smaller masks changed
+the search trajectory, so one seed cannot establish a general effect.
+
+For eight independent greedy starts use the #22 command with
+`--spacing-mm 0.5 --fresh`. Recompute angle candidates and try area
+and difficulty order, contact and bottom-left placement, each with
+and without promoting the two overflow pieces. All eight used four
+plates with five or six pieces on plate 4. These starts exclude the
+iterated order search. No production setting changed.
+
+Local traces are `benchmark-half-joint.json` (648 s),
+`benchmark-half-rotation.json` (664 s) and `benchmark-half-fresh.json`
+(288 s). The replay checks apply only at the tested spacing.
+
 ### 2026-12-21 - [PR #25](https://github.com/jaydee829/plate-packer/pull/25) Rotation during pair relocation
 
 Repeated the #24 Tome comparison with `--feedback-steps 360 --joint --joint-rotate`.

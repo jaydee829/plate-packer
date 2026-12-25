@@ -6,6 +6,7 @@ This file tracks important project configuration, constants, and environment det
 - Add `--feedback-steps N` to the band probe to compare fixed and adaptive repair in both insertion orders. This requires a coarse-aligned baseline with one overflow plate. The default leaves repair off.
 - Add `--joint` with a positive feedback budget to try simultaneous pair translations. Both successful and rejected attempts count as two moves.
 - Add `--joint-rotate` alongside `--joint` to include the adjacent candidate angles for both pieces. Each joint history entry lists IDs of pieces whose angles changed.
+- The offline probe's `--spacing-mm` reduces spacing for a trial while keeping the saved job's candidate angles. Use `--fresh` separately from feedback to rebuild angles and pack from scratch. Replay validity applies to the trial spacing.
 - The offline height-band probe in `tools/probe_bands.py` reads a saved job and writes diagnostic JSON. It leaves production packing defaults unchanged.
 - **Project Name**: Plate Packer (Resin Plate Packer)
 - **Description**: Packs pre-supported resin (MSLA) models onto build plates using true irregular 2D footprints with free rotation, minimizing plate count. Design doc: `PLATEPACKER_SEED.md`.

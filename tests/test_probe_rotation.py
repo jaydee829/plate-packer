@@ -9,6 +9,7 @@ from runpy import run_path
 import numpy as np
 import pytest
 
+from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
 from plate_packer.feedback import repair
 from plate_packer.packer import Placement
@@ -70,3 +71,62 @@ def test_rotation_requires_joint_and_reaches_both_orders(
             sorted(h.get("joint", {}).get("rotated", [])) == [0, 1]
             for h in result[label]["history"]
         )
+
+    args.extend(["--spacing-mm", "0.5"])
+
+    def prepare(*params: object) -> tuple[Geometry, Geometry, int]:
+        assert isinstance(params[1], PackConfig) and params[1].spacing_mm == 0.5
+        assert params[4] == 1.0
+        return g, g, 1
+
+    monkeypatch.setitem(main.__globals__, "_prepare", prepare)
+    main()
+    report = json.loads(out.read_text())
+    assert report["spacing_mm"] == 0.5
+    assert report["spacing_reduced"] and report["adaptive"]["replay_spacing_mm"] == 0.5
+    assert report["radius_px"] == 3
+    assert report["bands"][0]["mandatory_px"] == 3
+    assert report["probes"][0]["joint"] == 0
+    # A fresh packing must disregard the saved anchors, which may have
+    # become invalid when the candidate angles are recomputed.
+    args.remove("--joint-rotate")
+    args.remove("--joint")
+    args.remove("--feedback-steps")
+    args.remove("10")
+    args.append("--fresh")
+    monkeypatch.setitem(main.__globals__, "_prepare", lambda *_: (g, g, 1))
+    main()
+    fresh = json.loads(out.read_text())
+    assert fresh["angle_spacing_mm"] == 0.5
+    assert len(fresh["fresh"]) == 8
+    assert all(sum(row["sizes"]) == 2 for row in fresh["fresh"])
+
+
+def test_spacing_rebuilds_rasters_but_preserves_original_angle_candidates(tmp_path: Path) -> None:
+    import trimesh
+
+    from plate_packer.footprint import extract_footprint
+    from plate_packer.footprint_io import file_sha256, save_doc
+
+    path = tmp_path / "box.stl"
+    mesh = trimesh.creation.box(extents=[3.0, 1.5, 2.0])
+    mesh.apply_transform(trimesh.transformations.rotation_matrix(np.deg2rad(12), [0, 0, 1]))
+    mesh.apply_translation([0, 0, 1])
+    mesh.export(path)
+    mask, origin, stats = extract_footprint(mesh, 0.05)
+    save_doc(tmp_path, file_sha256(path), mask, origin, stats)
+    prepare = run_path(str(Path(__file__).resolve().parents[1] / "tools" / "probe_bands.py"))[
+        "_prepare"
+    ]
+
+    def geometry(spacing: float, angles: float) -> Geometry:
+        cfg = PackConfig(plate_mm=(10.0, 10.0), angle_cap=4, z_bands=2, spacing_mm=spacing)
+        return prepare([path], cfg, tmp_path, np.array([1.0]), angles)[0]
+
+    original = geometry(1.0, 1.0)
+    matched = geometry(0.5, 1.0)
+    fresh = geometry(0.5, 0.5)
+    assert list(matched.full[0]) == list(original.full[0])
+    assert list(matched.full[0]) != list(fresh.full[0])
+    assert matched.full[0][0.0].sum() < original.full[0][0.0].sum()
+    np.testing.assert_array_equal(matched.fields[0][0.0], fresh.fields[0][0.0])
