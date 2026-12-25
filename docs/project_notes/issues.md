@@ -12,6 +12,46 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-24 - [PR #32](https://github.com/jaydee829/plate-packer/pull/32) FCL-guided refinement
+
+Started from the saved #29 sweep-157 poses before #30 displacement.
+The 30-piece Tome job used four height bands, 0.1 mm fine pixels and
+0.5 mm requested spacing. Screened all 136 same-plate pairs per step,
+including pairs with no initial raster overlap. Held plate membership
+and angles fixed. The three plates still fail both mesh and raster checks.
+
+| Step per axis | Moved this pass | Contacting pairs | Pairs below 0.5 mm including contacts | Fine pair-band hits | Solver time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Initial | 0 | 13 | 17 | 10,523 | — |
+| 1.0 mm | 10 | 5 | 13 | 14,972 | 106 s |
+| 0.5 mm | 9 | 5 | 6 | 16,551 | 89 s |
+| 0.2 mm | 1 | 5 | 5 | 16,517 | 76 s |
+
+Times include reading meshes and constructing FCL tables, excluding
+trace replay. Rebuilt transforms at the start of each smaller pass and
+checked the preceding pass's violating pairs and distances within 0.0001 mm.
+The nonfinite face filter also excluded 576 faces on the Tamareth pose 2
+body in addition to the exclusions in #30.
+
+A fresh #30 mesh audit of the 17 original violations plus all final
+fine-grid conflicts (29 distinct pairs) confirmed the same five contacts.
+Five pairs still touch or intersect. Their zero distances give no
+information about penetration depth.
+
+| Plate | Piece IDs | Parts |
+| --- | --- | --- |
+| 1 | 10, 22 | Decataurs left wing and Kabeiroth body |
+| 1 | 18, 26 | Vulduk body and Muzulk pose 3 base |
+| 2 | 0, 19 | Armaros base and Vulduk left wing |
+| 2 | 3, 27 | Armaros left wing and Muzulk pose 3 body |
+| 3 | 24, 29 | Muzulk pose 2 base and Outworld Vanguard body |
+
+To repeat from the #29 trace, use the local inputs and choose a new output file.
+
+```text
+uv run --with python-fcl==0.7.0.11 python tools/audit_overlap.py --config benchmark-4/config.toml --layout benchmark-4/layout.json --footprints-dir footprints --trace benchmark-halving.json --out benchmark-guided.json --mesh-step-px 10 5 2
+```
+
 ### 2026-12-22 - [PR #30](https://github.com/jaydee829/plate-packer/pull/30) Joint displacement and mesh bounds
 
 The local Tome replay matched all 158 scores from #29 through sweep 157

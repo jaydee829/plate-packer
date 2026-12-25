@@ -3,6 +3,7 @@
 This file tracks important project configuration, constants, and environment details.
 
 ## Project Overview
+- The offline overlap audit accepts `--mesh-step-px 10 5 2` with temporary python-fcl. Each pass starts at the previous solution. Distances are capped at the requested spacing, so a reported 0.5 mm for this job means at least 0.5 mm. Zero covers both touching and intersecting surfaces. Results are diagnostic only.
 - In `tools/audit_overlap.py`, `--displace-rounds N` tries coupled fine-grid translations. Add `--mesh-bounds-only` to screen each distinct fine-grid conflict pair before and after translation. A null intersection flag means unknown. These experiments replace the default clearance and 16-band scans.
 - Alternatively, `--mesh-audit` uses the optional python-fcl backend through trimesh to measure triangle surface gaps. The native backend is untested in standard CI. A null distance with a false intersection flag means the gap exceeds the requested spacing. Surface checks do not detect full containment.
 - Add `--feedback-steps N` to the band probe to compare fixed and adaptive repair in both insertion orders. This requires a coarse-aligned baseline with one overflow plate. The default leaves repair off.

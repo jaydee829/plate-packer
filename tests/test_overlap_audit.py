@@ -173,9 +173,11 @@ def test_mesh_refinement_remains_diagnostic(
 ) -> None:
     pytest.importorskip("fcl")
     audit, argv, report, _ = audit_job
-    monkeypatch.setattr(sys, "argv", [*argv, "--mesh-step-px", "2"])
+    monkeypatch.setattr(sys, "argv", [*argv, "--mesh-step-px", "2", "1"])
     audit["main"]()
-    trial = json.loads(report.read_text())["mesh_refinement"]
+    trials = json.loads(report.read_text())["mesh_refinement"]
+    assert [row["step_px"] for row in trials] == [2, 1]
+    trial = trials[-1]
     assert not trial["certified"]
     assert trial["pairs_checked"] == 1
     assert trial["fine_hits"] > 0

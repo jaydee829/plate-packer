@@ -91,11 +91,12 @@ def main() -> None:
     )
     mesh.add_argument(
         "--mesh-step-px",
+        nargs="+",
         type=int,
-        help="Joint FCL translation step in fine pixels, optionally after displacement",
+        help="Successive joint FCL steps in fine pixels, optionally after displacement",
     )
     args = parser.parse_args()
-    if args.mesh_step_px is not None and args.mesh_step_px < 1:
+    if args.mesh_step_px is not None and min(args.mesh_step_px) < 1:
         parser.error("expected a positive mesh translation step")
     if args.displace_rounds < 0:
         parser.error("expected nonnegative displacement rounds")
@@ -173,13 +174,14 @@ def main() -> None:
             from plate_packer.mesh_refine import refine
 
             start = moved if args.displace_rounds else scaled
-            candidate, stats = refine(
-                files, start, cfg, args.footprints_dir, fine, args.mesh_step_px
-            )
-            stats["fine_hits"] = sum(conflicts(fine, candidate, cfg.z_bands).values())
-            report["mesh_refinement"] = stats
-            save()
-            print("Mesh refinement", stats)
+            trials = []
+            report["mesh_refinement"] = trials
+            for step_px in args.mesh_step_px:
+                start, stats = refine(files, start, cfg, args.footprints_dir, fine, step_px)
+                stats["fine_hits"] = sum(conflicts(fine, start, cfg.z_bands).values())
+                trials.append(stats)
+                save()
+                print("Mesh refinement", stats)
         if args.mesh_audit or args.mesh_bounds_only:
 
             def measure(layout: list[Placement], rows: list[dict]) -> list[dict]:

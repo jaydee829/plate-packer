@@ -544,6 +544,20 @@ index. Keep half rounded up. Double the cumulative budget while retaining
 poses, penalties and random state. The last survivor receives one more
 stage. This favors early progress and can eliminate late improvements.
 
+### Experiment: FCL-guided translations (2026-12-24)
+
+Keep [#32](https://github.com/jaydee829/plate-packer/pull/32) offline.
+For each plate, consider the current anchor and eight neighboring
+translations per piece, subject to the original full-mask border.
+Screen swept triangle bounds before building FCL indices. Distinct
+relative translations require at most 25 distance queries per pair.
+Use SciPy mixed-integer optimization to select one anchor per piece.
+Forbid new contacts and new spacing violations. Minimize contacts first,
+then violation count, then normalized clearance shortfall with a small
+movement penalty. A feasible grid choice always exists at the original
+anchors. This does not guarantee a printable layout. ADR-020 and the
+existing validation and export paths remain unchanged.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal
