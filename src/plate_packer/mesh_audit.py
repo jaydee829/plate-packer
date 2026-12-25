@@ -61,19 +61,20 @@ def _near(tris: np.ndarray, other: np.ndarray, gap: float) -> np.ndarray:
     return tris[keep]
 
 
-def _mesh_distance(a: np.ndarray, b: np.ndarray) -> float:
-    def manager(tris: np.ndarray) -> trimesh.collision.CollisionManager:
-        try:
-            result = trimesh.collision.CollisionManager()
-        except ValueError as exc:
-            raise RuntimeError("Mesh audit needs the optional python-fcl backend") from exc
-        faces = np.arange(len(tris) * 3).reshape(-1, 3)
-        mesh = trimesh.Trimesh(vertices=tris.reshape(-1, 3), faces=faces, process=False)
-        result.add_object("surface", mesh)
-        return result
+def _manager(tris: np.ndarray) -> trimesh.collision.CollisionManager:
+    try:
+        result = trimesh.collision.CollisionManager()
+    except ValueError as exc:
+        raise RuntimeError("Mesh audit needs the optional python-fcl backend") from exc
+    faces = np.arange(len(tris) * 3).reshape(-1, 3)
+    mesh = trimesh.Trimesh(vertices=tris.reshape(-1, 3), faces=faces, process=False)
+    result.add_object("surface", mesh)
+    return result
 
+
+def _mesh_distance(a: np.ndarray, b: np.ndarray) -> float:
     # Reuse both spatial indices if a negative collision test requires measuring a gap.
-    first, second = manager(a), manager(b)
+    first, second = _manager(a), _manager(b)
     if first.in_collision_other(second):
         return 0.0
     return float(first.min_distance_other(second))

@@ -89,7 +89,15 @@ def main() -> None:
         action="store_true",
         help="Measure surface distances for fine-grid conflict pairs (requires python-fcl)",
     )
+    mesh.add_argument(
+        "--mesh-step-px",
+        nargs="+",
+        type=int,
+        help="Successive joint FCL steps in fine pixels, optionally after displacement",
+    )
     args = parser.parse_args()
+    if args.mesh_step_px is not None and min(args.mesh_step_px) < 1:
+        parser.error("expected a positive mesh translation step")
     if args.displace_rounds < 0:
         parser.error("expected nonnegative displacement rounds")
     trace = json.loads(args.trace.read_text(encoding="utf-8"))
@@ -144,7 +152,7 @@ def main() -> None:
     save()
     print("Matched", step + 1, "scores. Fine total", sum(r["fine"] for r in pairs))
     radius = round(3 / cfg.working_res_mm)
-    if args.displace_rounds or args.mesh_audit or args.mesh_bounds_only:
+    if args.displace_rounds or args.mesh_audit or args.mesh_bounds_only or args.mesh_step_px:
         from plate_packer.displacement import displace
         from plate_packer.mesh_audit import audit_pairs
 
@@ -162,6 +170,18 @@ def main() -> None:
             ]
             save()
             print("Displacement", history[-1])
+        if args.mesh_step_px:
+            from plate_packer.mesh_refine import refine
+
+            start = moved if args.displace_rounds else scaled
+            trials = []
+            report["mesh_refinement"] = trials
+            for step_px in args.mesh_step_px:
+                start, stats = refine(files, start, cfg, args.footprints_dir, fine, step_px)
+                stats["fine_hits"] = sum(conflicts(fine, start, cfg.z_bands).values())
+                trials.append(stats)
+                save()
+                print("Mesh refinement", stats)
         if args.mesh_audit or args.mesh_bounds_only:
 
             def measure(layout: list[Placement], rows: list[dict]) -> list[dict]:

@@ -166,3 +166,19 @@ def test_joint_audit_measures_unique_pairs_before_and_after(
     assert trial["mesh_before"] == trial["mesh_after"]
     (row,) = trial["mesh_before"]
     assert (row["i"], row["j"], row["intersects"]) == (0, 1, True)
+
+
+def test_mesh_refinement_remains_diagnostic(
+    audit_job: tuple[dict, list[str], Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fcl")
+    audit, argv, report, _ = audit_job
+    monkeypatch.setattr(sys, "argv", [*argv, "--mesh-step-px", "2", "1"])
+    audit["main"]()
+    trials = json.loads(report.read_text())["mesh_refinement"]
+    assert [row["step_px"] for row in trials] == [2, 1]
+    trial = trials[-1]
+    assert not trial["certified"]
+    assert trial["pairs_checked"] == 1
+    assert trial["fine_hits"] > 0
+    assert trial["violations"][0]["after_mm"] == 0
