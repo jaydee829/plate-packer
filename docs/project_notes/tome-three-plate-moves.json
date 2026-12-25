@@ -1,0 +1,22 @@
+[
+  {"piece": 3, "row": 376, "col": 1124, "angle": 0.0},
+  {"piece": 0, "row": 5, "col": 947, "angle": 49.023352},
+  {"piece": 19, "row": 143, "col": 656, "angle": 112.5},
+  {"piece": 6, "row": 19, "col": 1498, "angle": 76.754809},
+  {"piece": 8, "row": 0, "col": 1036, "angle": 69.8},
+  {"piece": 9, "row": 475, "col": 1045, "angle": 134.43},
+  {"piece": 11, "row": 0, "col": 418, "angle": 71.130427},
+  {"piece": 12, "row": 3, "col": 0, "angle": 70.86},
+  {"piece": 14, "row": 622, "col": 1028, "angle": 52.505525},
+  {"piece": 24, "row": 762, "col": 516, "angle": 117.92796},
+  {"piece": 25, "row": 620, "col": 1359, "angle": 81.83963},
+  {"piece": 29, "row": 30, "col": 371, "angle": 69.34},
+  {"piece": 4, "row": 623, "col": 0, "angle": 10.022591},
+  {"piece": 5, "row": 557, "col": 404, "angle": 359.34},
+  {"piece": 7, "row": 983, "col": 111, "angle": 83.991506},
+  {"piece": 10, "row": 770, "col": 1109, "angle": 140.021531},
+  {"piece": 15, "row": 32, "col": 675, "angle": 6.434739},
+  {"piece": 18, "row": 268, "col": 1405, "angle": 100.417918},
+  {"piece": 22, "row": 1, "col": 828, "angle": 174.621802},
+  {"piece": 26, "row": 0, "col": 1458, "angle": 356.41}
+]

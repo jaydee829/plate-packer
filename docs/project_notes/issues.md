@@ -12,6 +12,40 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Plate 1 fine adjustments](https://github.com/jaydee829/plate-packer/tree/experiment/tome-plate-one) complete the Tome mesh-spacing experiment
+
+Replayed the [combined moves](tome-three-plate-moves.json) from the #32
+diagnostic poses. The [complete layout](tome-three-plate-layout.csv)
+lists all 30 pieces by zero-based job ID, one-based plate, and absolute
+grid anchor. Plates 2 and 3 match #37 exactly. All 136 same-plate pairs
+met the 0.5 mm surface-spacing target under the existing raft fusion rules.
+
+| Plate | Pieces | Pairs passing | Four-band pair-pixel hits | Nearest XY edge (mm) | Highest Z (mm) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 9 | 36/36 | 1,543 | 0.300 | 143.499 |
+| 2 | 11 | 55/55 | 748 | 0.345 | 147.336 |
+| 3 | 10 | 45/45 | 2,540 | 0.371 | 96.333 |
+
+Plate 1 started with 7,753 hits and contacts 10–22 and 18–26.
+The local solver adjusted all nine poses together using #37's nearest
+surface constraints and successive linear programs. The search allowed
+±3 mm per axis and ±5° per piece. Iteration 24 reached a predicted
+minimum gap of 0.556 mm. After rounding motion to the 0.1 mm grid and
+angular changes to 0.01°, no further one-pixel repair was needed.
+Eight pieces moved. The Armaros right wing reached the +5° limit.
+
+Verified each grid footprint and independently checked finite transformed
+vertices against the 197 × 122 × 245 mm build volume. The CSV rounds
+sub-micrometre negative Z noise to zero. The audit excluded 1,344
+nonfinite triangles from pieces 9, 13 and 27. Surface checks cannot
+exclude full containment. The four-band validator still sees 4,831
+hits, so this remains a diagnostic result. No print files were exported.
+
+To repeat the audit with the saved Tome job, append
+`--verify-chain docs/project_notes/tome-three-plate-moves.json --allow-fine-angles`
+to the #32 command after `--mesh-step-px 10 5 2`. The solver ran locally.
+Production packing and validation are unchanged.
+
 ### 2026-12-25 - [Fine angular adjustments](https://github.com/jaydee829/plate-packer/tree/experiment/tome-fine-angles) on Tome plate 3
 
 Started from #36 with the 30-piece Tome job, 0.1 mm grid, 0.5 mm spacing
