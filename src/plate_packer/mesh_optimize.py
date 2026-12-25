@@ -19,6 +19,7 @@ from plate_packer.diagnostics import Geometry
 from plate_packer.export import placement_transform
 from plate_packer.feedback import _move, conflicts
 from plate_packer.mesh_audit import _manager, _near, _surface
+from plate_packer.mesh_groups import select_group
 from plate_packer.packer import Placement, rotate_bands, rotate_mask, rotate_pair
 from plate_packer.preflight import check_print
 
@@ -262,12 +263,12 @@ def refine_plate(
     """Propose local grid poses for one plate. Always preflight before accepting."""
     if len({p.plate for p in poses}) != 1:
         raise ValueError("Expected one plate")
+    if iterative:
+        return _solve_iterative(files, poses, cfg, fulls, origins, rafts).poses
     bodies = [
         _body(files[p.piece], p, cfg, fulls[p.piece], origins[p.piece], rafts[p.piece])
         for p in poses
     ]
-    if iterative:
-        return _iterative(bodies, poses, cfg, fulls, origins)
     return _snap(bodies, poses, cfg, fulls, origins, _search(bodies, cfg))[0]
 
 
@@ -301,13 +302,20 @@ def _snap(
     return snapped, np.array(actual)
 
 
+@dataclass
+class _Trial:
+    poses: list[Placement]
+    score: tuple[float, float, float]
+    pair: tuple[int, int] | None
+
+
 def _iterative(
     bodies: list[_Body],
     poses: list[Placement],
     cfg: PackConfig,
     fulls: list[np.ndarray],
     origins: list[tuple[float, float]],
-) -> list[Placement]:
+) -> _Trial:
     # Wider rotations can bring faces outside the local 9 mm window into contact.
     # Share complete trees by piece and raft policy across all pairs and levels.
     @cache
@@ -318,6 +326,7 @@ def _iterative(
     best = poses
     incumbent = np.zeros((len(bodies), 3))
     rank = (np.inf, np.inf, np.inf)
+    stalled = None
     for level, (mm, deg, rounds) in enumerate(
         ((1.6, 3.0, 12), (0.65, 1.0, 10), (0.25, 0.3, 8), (0.1, 0.08, 6))
     ):
@@ -332,6 +341,8 @@ def _iterative(
                 boxes.append((points.min(0), points.max(0)))
             planes = []
             contacts = failed = 0
+            worst = cfg.spacing_mm
+            blocking = None
             deficit = 0.0
             for i, j in combinations(range(len(bodies)), 2):
                 lo, hi = boxes[i]
@@ -346,20 +357,28 @@ def _iterative(
                 pair = pairs[i, j]
                 plane = pair.plane(bodies, x)
                 if plane is None:
-                    return best
+                    # The initial pair may be too deeply embedded for a separating
+                    # probe. Preserve the contact for a discrete retry, without
+                    # attributing a later failed probe to an earlier incumbent.
+                    if stalled is None and pair.contact:
+                        stalled = (poses[i].piece, poses[j].piece)
+                    return _Trial(best, rank, stalled)
                 grad, gap = plane
                 if pair.contact:
                     contacts += 1
                     gap = min(0.0, gap)
+                if gap < worst:
+                    worst = gap
+                    blocking = (poses[i].piece, poses[j].piece)
                 failed += int(gap < cfg.spacing_mm)
                 deficit += max(0.0, cfg.spacing_mm - gap)
                 if gap < cfg.spacing_mm + 2 * mm + 1:
                     planes.append((grad, float(gap - grad @ x.ravel())))
             score = (contacts, failed, deficit)
             if score < rank:
-                rank, incumbent, best = score, x, candidate
+                rank, incumbent, best, stalled = score, x, candidate, blocking
             if not failed:
-                return candidate
+                return _Trial(candidate, score, None)
             if step == rounds:
                 break
             history.append(planes)
@@ -370,7 +389,83 @@ def _iterative(
             if proposal == candidate:
                 break
             candidate, x = proposal, actual
-    return best
+    return _Trial(best, rank, stalled)
+
+
+@dataclass
+class GroupResult:
+    """Best proposal and diagnostics for the optional group retry."""
+
+    poses: list[Placement]
+    first: list[Placement]
+    pair: tuple[int, int] | None
+    group: list[int]
+    seed: list[Placement] | None
+
+
+def _solve_iterative(
+    files: list[Path],
+    poses: list[Placement],
+    cfg: PackConfig,
+    fulls: list[np.ndarray],
+    origins: list[tuple[float, float]],
+    rafts: list[float],
+) -> _Trial:
+    # Release the first set of full-resolution meshes before rebuilding the retry.
+    bodies = [
+        _body(files[p.piece], p, cfg, fulls[p.piece], origins[p.piece], rafts[p.piece])
+        for p in poses
+    ]
+    return _iterative(bodies, poses, cfg, fulls, origins)
+
+
+def refine_with_groups(
+    files: list[Path],
+    poses: list[Placement],
+    cfg: PackConfig,
+    fulls: list[np.ndarray],
+    origins: list[tuple[float, float]],
+    rafts: list[float],
+    bodies: list[np.ndarray],
+    fields: list[np.ndarray],
+    border: np.ndarray,
+) -> GroupResult:
+    """Retry one stalled plate once. The returned proposal still needs preflight."""
+    if len({p.plate for p in poses}) != 1 or len({p.piece for p in poses}) != len(poses):
+        raise ValueError("Expected one plate with distinct pieces")
+    first = _solve_iterative(files, poses, cfg, fulls, origins, rafts)
+    result = GroupResult(first.poses, first.poses, first.pair, [], None)
+    if first.pair is None:
+        return result
+    g = Geometry(*[[{} for _ in fulls] for _ in range(3)], border)
+
+    def prepare(i: int, a: float) -> None:
+        full, body, aff = rotate_pair(fulls[i], bodies[i], a)
+        g.full[i][a] = full
+        g.bodies[i][a] = body
+        g.fields[i][a] = rotate_bands(fields[i], a, aff, full, 1)[0]
+
+    for p in first.poses:
+        prepare(p.piece, p.angle)
+    result.group = select_group(g, first.poses, first.pair, cfg.z_bands)
+    pivot = result.group[0]
+    for angle in angle_candidates(
+        bodies[pivot],
+        cap=cfg.angle_cap,
+        min_edge_frac=cfg.min_edge_frac,
+        safety_grid=cfg.safety_grid,
+    ):
+        if angle not in g.full[pivot]:
+            prepare(pivot, angle)
+    seed = reseed_group(g, first.poses, result.group, cfg.z_bands)
+    if seed == first.poses:
+        return result
+    result.seed = seed
+    retry = _solve_iterative(files, seed, cfg, fulls, origins, rafts)
+    # If the initial scan was incomplete, only accept a fully clear retry.
+    if retry.score < first.score and (np.isfinite(first.score[0]) or retry.score[1] == 0):
+        result.poses = retry.poses
+    return result
 
 
 def consolidate_mesh(
@@ -427,10 +522,12 @@ def consolidate_mesh(
             candidate = []
             for k in range(last):
                 group = sorted((p for p in placed if p.plate == k), key=lambda p: p.piece)
-                if k in targets:
-                    group = refine_plate(
-                        files, group, cfg, fulls, origins, rafts, iterative=iterative
-                    )
+                if k in targets and iterative:
+                    group = refine_with_groups(
+                        files, group, cfg, fulls, origins, rafts, bodies, fields, border
+                    ).poses
+                elif k in targets:
+                    group = refine_plate(files, group, cfg, fulls, origins, rafts)
                 candidate.extend(group)
             candidate.sort(key=lambda p: p.piece)
             report = check_print(files, candidate, cfg, fulls, origins, rafts, cuts)

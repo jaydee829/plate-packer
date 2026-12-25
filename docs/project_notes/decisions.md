@@ -590,6 +590,24 @@ from leaving unrelated gaps unresolved. Target an extra 1.5 grid cells
 during optimization for rounding. ADR-021 export checks remain required.
 Group reinsertion is a separate diagnostic proposal with caller-selected IDs.
 
+### ADR-023: Choose the reinsertion group from a stalled mesh pair (2026-12-25)
+
+On an iterative receiving plate, keep the lowest estimated gap pair from
+the best rounded state. For each endpoint, try four axis translations
+of one tenth the shorter plate dimension, clipped to the plate. Prefer
+less residual pair overlap, then fewer newly obstructed neighbors, then
+less added overlap. Only moves reducing the pair's raster score qualify.
+
+Follow the direction through up to three blockers. Favor a neighbor
+spanning the mover's center line, then the largest increase in shared
+band pixels. The first blocker gets alternative angles. Without a chain,
+retry the pair directly. This is a heuristic for choosing a group, and
+the probe poses are never accepted as placements.
+
+Run at most one group retry per receiving plate. Keep the better mesh
+score under ADR-022. If a deep initial contact prevents scoring, only
+a fully clear retry may replace it. ADR-021 preflight still applies.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

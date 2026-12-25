@@ -58,9 +58,20 @@ These checks do not test self-intersection or replace slicer inspection.
 Use `--mesh-iterative` in place of `--mesh-refine` for a wider search.
 It allows up to 20° of rotation and uses progressively smaller steps,
 scoring positions after grid rounding. It keeps whole mesh trees in memory
-and may need several gigabytes per plate. Both options use the same
-preflight. Neither switches the normal packing search at a fixed overlap
-threshold or automatically picks a group for reinsertion.
+and may need several gigabytes per plate. When a receiving plate still
+has a measured spacing failure, it automatically chooses up to four
+pieces for one reinsertion attempt, then repeats refinement if their
+placements changed. This can add several minutes. Both options use the
+same preflight. Normal packing has no fixed raster handoff threshold.
+
+To experiment with an earlier handoff, pass `--group-handoff 1500` to
+`tools/audit_overlap.py` alongside the original layout, config, halving
+trace, footprint directory and output path. This selects the first score
+at or below 1,500 on the best recorded trajectory. The JSON report includes
+the first poses, triggering pair, selected group, retry starting poses,
+final poses and clearance violations. Plate numbers in the report start
+at one, while placement records and piece IDs start at zero. A clean
+surface audit alone does not certify a print. No plates are exported.
 
 For saved experiments, add `--print-check` to a `tools/audit_overlap.py`
 run with `--verify-chain`. It records the checks in the output JSON and
