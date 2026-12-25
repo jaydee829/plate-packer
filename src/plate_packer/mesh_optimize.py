@@ -530,10 +530,10 @@ def consolidate_mesh(
                     group = refine_plate(files, group, cfg, fulls, origins, rafts)
                 candidate.extend(group)
             candidate.sort(key=lambda p: p.piece)
-            report = check_print(files, candidate, cfg, fulls, origins, rafts, cuts)
+            report = check_print(files, candidate, cfg, fulls, origins, rafts, cuts, border=border)
             if report["ok"]:
                 return candidate, report
-    original = check_print(files, baseline, cfg, fulls, origins, rafts, cuts)
+    original = check_print(files, baseline, cfg, fulls, origins, rafts, cuts, border=border)
     if not original["ok"]:
         raise ValueError(f"Original layout failed print checks: {original}")
     return baseline, report

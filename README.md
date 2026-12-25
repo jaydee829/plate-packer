@@ -25,27 +25,43 @@ uv run ruff format . # format
 uv run plate-packer footprints example_stls --footprints-dir footprints
 ```
 
-To try height-aware nesting, add `z_bands = 8` to the `[packing]` section of
-`config.toml`. This lets short parts fit beneath overhangs without moving
-parts vertically. The default of one band preserves the original behavior.
-See [height-aware nesting](docs/configuration.md#height-aware-nesting) for
-clearance assumptions and [the configuration reference](docs/configuration.md)
-for all settings.
-Project knowledge (ADRs, bug log, key facts) lives in [docs/project_notes/](docs/project_notes/).
+## Default hybrid packing
 
-## Experimental mesh refinement
+Run `uv run plate-packer pack example_stls --out fresh-plates` in a fresh output
+directory. Packing uses four shared height bands so shorter parts can fit
+under overhangs. All parts stay at their original height.
 
-With positive spacing and at least two Z bands, try removing the final
-plate after normal packing. Use a fresh output directory.
+**Compatibility change.** Each input must now sit at Z=0 within 0.05 mm of the bed and the other inputs. Offset meshes fail before
+packing. Seat them or set `z_bands = 1` under `[packing]` for legacy jobs.
+See [clearance assumptions](docs/configuration.md#height-aware-nesting).
+Installation requires a platform with a python-fcl 0.7.0.11 wheel, even
+when running with `--no-hybrid`.
 
-```sh
-uv run --with python-fcl==0.7.0.11 plate-packer pack example_stls --config config.toml --mesh-refine --out refined
-```
+For verified multi-plate jobs with positive spacing, consolidation and a
+positive budget, the packer tries one fewer plate. It varies the first two
+pieces and uses successive halving, starting with six sweeps. The first
+layout with at most 1,500 overlapping cells at 0.4 mm goes to coarse-to-fine
+FCL translation and rotation. The threshold scales with cell area. A stalled
+plate gets one automatic group retry. Group selection has only been evaluated
+on one Tome layout and perturbations of it.
 
-The solver seeds moves by band overlap and jointly adjusts XY and rotation
-on receiving plates. This optional pass runs outside the packing time budget.
-Large meshes can require several minutes, substantial RAM and temporary space
-for a second set of STLs. The default packer is unchanged.
+The initial search retains its full coarse budget. If it stalls early, halving uses the time left
+until the original deadline, checked between sweeps. Fine packing, mesh
+refinement and preflight can add minutes, require several GB of RAM and
+temporarily write a second set of STLs. The report records the handoff and
+whether the proposal passed preflight. A rejected proposal leaves the raster
+layout in place with normal export verification. Surface clearance alone is
+insufficient for acceptance.
+
+Use `--no-hybrid` for raster packing alone, `--budget 0` for greedy packing,
+or `z_bands = 1` in [packing] for the original XY search. See the
+[configuration reference](docs/configuration.md#height-aware-nesting).
+
+## Explicit last-plate refinement
+
+`--mesh-refine` or `--mesh-iterative` replaces the default hybrid attempt
+with a local last-plate move. Both require verification, positive spacing
+and at least two bands. If both are specified, iterative mode takes precedence.
 
 Before publishing, the command reads back temporary STLs and checks finite
 triangles, closed and consistently wound edges, build limits, pair spacing,
@@ -62,9 +78,9 @@ and may need several gigabytes per plate. When a receiving plate still
 has a measured spacing failure, it automatically chooses up to four
 pieces for one reinsertion attempt, then repeats refinement if their
 placements changed. This can add several minutes. Both options use the
-same preflight. Normal packing has no fixed raster handoff threshold.
+same preflight.
 
-To experiment with an earlier handoff, pass `--group-handoff 1500` to
+To replay a saved handoff, pass `--group-handoff 1500` to
 `tools/audit_overlap.py` alongside the original layout, config, halving
 trace, footprint directory and output path. This selects the first score
 at or below 1,500 on the best recorded trajectory. The JSON report includes

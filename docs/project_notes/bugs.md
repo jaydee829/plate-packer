@@ -12,6 +12,12 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-25 - pytest console entry point could not import repository tools
+
+Running pytest as a module hid a missing repository root on the console
+entry point's import path. Set pytest's pythonpath explicitly and exercise
+the same `uv run pytest` command locally and in CI.
+
 ### 2026-12-20 - Banded export could hide collisions in the merged XY shadow
 - Two exported boxes occupying the same coordinates passed the XY subset
   check. Rebuild each part's bands directly from the exported vertices,

@@ -54,6 +54,10 @@ def test_preflight_round_trips_and_checks_spacing(tmp_path: Path) -> None:
     args = (cfg, masks, [(-1.3, -1.3)] * 2, [0.0, 0.0], np.array([1.0]))
     result = check_print([path, path], poses, *args)
     assert result["ok"] and result["pairs_checked"] == 1
+    border = np.zeros((80, 120), np.uint8)
+    border[12, 15] = 1
+    with pytest.raises(ValueError, match="plate margin"):
+        check_print([path, path], poses, *args, border=border)
     assert check_print([path, path], poses[::-1], *args)["ok"]
     poses[1] = Placement(1, 0, 8, 33, 0.0)
     result = check_print([path, path], poses, *args)

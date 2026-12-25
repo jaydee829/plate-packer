@@ -616,3 +616,23 @@ a fully clear retry may replace it. ADR-021 preflight still applies.
 - ADRs are lightweight and historical — keep all of them.
 - Find decisions about a topic with
   `Grep(pattern="^### ADR-", path="docs/project_notes/decisions.md")` or a keyword search.
+
+## ADR-024 — Default to four bands and guarded mesh refinement (2026-12-25)
+
+Supersedes the single-shadow default in ADR-001 and ADR-020. Four bands
+allow overhangs while keeping the per-pixel cost bounded, and gave useful
+starting poses on Tome. Offset jobs require explicit single-band mode.
+Keep the raster result as a fallback. Preserve the initial improvement
+budget and use remaining wall time after an early stall for a fixed
+target of one fewer plate. Hand the first live crossing of 1,500 coarse
+cells at 0.4 mm to the iterative solver with automatic group selection.
+This may choose a different order than replaying the best completed trial.
+Only temporary exports passing mesh, margin, containment, shadow and band
+checks can replace the original. Keep spacing and raft policies unchanged.
+Pin the native backend in the runtime environment so CI exercises this path.
+
+Use the same native version as the mesh experiments. The dependency is
+required for installation. If the binary fails to load at runtime, retain
+the raster layout. Treat resource and validation failures the same way.
+Let unexpected programming errors propagate so a broken search cannot
+silently count as a successful raster fallback during durability testing.

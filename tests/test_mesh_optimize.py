@@ -212,3 +212,40 @@ def test_group_restart_finds_rotated_seat_without_moving_resident() -> None:
     assert poses[1].angle == 0 and len(g.full[0]) == 2
     with pytest.raises(ValueError):
         reseed_group(g, poses, [0, 0], 1)
+
+
+@pytest.mark.parametrize("fail_export", [False, True])
+def test_hybrid_accepts_only_after_mesh_preflight(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_export: bool
+) -> None:
+    from plate_packer.hybrid import consolidate_hybrid
+
+    path = tmp_path / "a.stl"
+    trimesh.creation.box(extents=[2, 2, 2]).apply_translation([0, 0, 1]).export(path)
+    cfg = PackConfig(plate_mm=(12.0, 8.0), z_bands=2, spacing_mm=0.5)
+    masks = [np.ones((27, 27), np.uint8)] * 2
+    poses = [Placement(i, i, 12, 10, 0.0) for i in range(2)]
+    if fail_export:
+
+        def full_disk(*args: object, **kwargs: object) -> None:
+            raise OSError("temporary disk full")
+
+        monkeypatch.setattr("plate_packer.preflight.export_plates", full_disk)
+    moved, report = consolidate_hybrid(
+        [path, path],
+        poses,
+        cfg,
+        masks,
+        [(-1.3, -1.3)] * 2,
+        [0.0, 0.0],
+        np.array([1.0]),
+        masks,
+        [m * 3 for m in masks],
+        np.zeros((80, 120), np.uint8),
+        deadline=float("inf"),
+    )
+    if fail_export:
+        assert moved is poses and "temporary disk full" in report
+        return
+    assert [p.plate for p in moved] == [0, 0], report
+    assert "checked 1 pairs, accepted" in report

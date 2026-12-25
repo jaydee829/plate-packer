@@ -50,11 +50,13 @@ from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 | `restarts` | int | `0` | >= 0 | Extra searches after a stall. Positive values rotate through straggler-first, random and jittered difficulty orderings (ADR-018). |
 | `straggler_moves` | bool | `true` | — | Adds the straggler-promote perturbation (all min-fill-plate pieces to the ordering front) to the search's move table (ADR-018). |
 | `ordering` | str | `"difficulty"` | `"difficulty"` or `"area"` | Greedy seed order: area x elongation descending, or legacy largest-area-first. |
-| `z_bands` | int | `1` | 1–16 | Shared height bands for collision checks. One preserves the original XY search. Start with 4 or 8 to allow overhangs. See [height-aware nesting](#height-aware-nesting). |
+| `z_bands` | int | `4` | 1–16 | Shared height bands for collision checks. One preserves the original XY search. Four is the default. Use --no-hybrid to keep bands without FCL refinement. See [height-aware nesting](#height-aware-nesting). |
 | `support_aware` | bool | `false` | — | Opt-in: pack on the base-excluded `model_body` footprint, recovering interior concavity; enables raft-fusion nesting (ADR-013, ADR-015). |
 | `support_cut_cap_mm` | float | `3.0` | > 0 | Base-cut detector search window AND the hard ceiling of the raft-fusion zone — geometry above it never overlaps (ADR-014, ADR-015). |
 
 ## Height-aware nesting
+
+With the new four-band default, unseated meshes fail the Z=0 check. Set `z_bands = 1` to restore the legacy XY path.
 
 Set `z_bands = 8` under `[packing]` for eight equal intervals across the
 combined Z extent of this job. A job spanning 0–80 mm gets 10 mm bands.

@@ -73,7 +73,7 @@ def test_strict_neighbor_never_inherits_raft_fusion() -> None:
 
 @pytest.mark.parametrize("bad", ["true", "0", "-1", "17", "2.5"])
 def test_band_count_is_bounded(tmp_path: Path, bad: str) -> None:
-    assert PackConfig().z_bands == 1
+    assert PackConfig().z_bands == 4
     cfg = tmp_path / "config.toml"
     cfg.write_text(f"[packing]\nz_bands={bad}\n")
     with pytest.raises(ValueError, match="z_bands"):
@@ -125,7 +125,7 @@ def _pack_pair(tmp_path: Path, offset: float = 0.0, budget: str = "0") -> tuple[
         box.apply_translation([0, 0, bottom + 1])
         box.export(tmp_path / f"{name}.stl")
     cfg = tmp_path / "config.toml"
-    cfg.write_text("[printer]\nplate_mm=[12,8]\n[packing]\nz_bands=4\nspacing_mm=0.6\n")
+    cfg.write_text("[printer]\nplate_mm=[12,8]\n[packing]\nspacing_mm=0.6\n")
     result = CliRunner().invoke(
         app,
         [

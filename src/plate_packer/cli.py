@@ -5,6 +5,7 @@ import importlib
 import math
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 
 import numpy as np
 import typer
@@ -182,6 +183,9 @@ def pack_command(
         help="read newline-separated input paths from a file "
         "(# comments and blank lines ignored); unioned with PATHS",
     ),
+    hybrid: bool = typer.Option(
+        True, "--hybrid/--no-hybrid", help="Try halving and mesh refinement after raster packing."
+    ),
     mesh_refine: bool = typer.Option(
         False,
         "--mesh-refine",
@@ -198,7 +202,7 @@ def pack_command(
         None,
         "--budget",
         help="coarse-search budget in seconds (0 = plain greedy; default: config). "
-        "Up to (beam+1) fine packs and all ejection retries run outside this budget.",
+        "Up to (beam+1) fine packs, ejection retries, FCL and preflight run outside this budget.",
     ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
     coarse_res: float = typer.Option(
@@ -379,6 +383,29 @@ def pack_command(
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
     consolidation_line = None
+    skip = next(
+        (
+            reason
+            for condition, reason in (
+                (not hybrid, "disabled"),
+                (mesh_refine or mesh_iterative, "local mesh mode"),
+                (budget_s <= 0, "greedy only"),
+                (no_verify, "verification disabled"),
+                (not cfg.consolidate, "consolidation disabled"),
+                (cfg.z_bands < 2, "single band"),
+                (cfg.spacing_mm <= 0, "zero spacing"),
+                (len(masks) < 2, "one piece"),
+            )
+            if condition
+        ),
+        None,
+    )
+    if skip is None:
+        typer.echo(
+            "Hybrid search uses remaining coarse time. "
+            "FCL and preflight can add minutes and require several GB of RAM."
+        )
+    deadline = monotonic() + budget_s
     if budget_s > 0:
         try:
             res_improve = improve(
@@ -522,6 +549,29 @@ def pack_command(
             typer.echo(f"Mesh refinement retained the original layout. Candidate checks: {checks}")
         else:
             typer.echo(f"Mesh refinement saved one plate. Checked {checks['pairs_checked']} pairs.")
+    if skip is None and max(p.plate for p in placements) == 0:
+        skip = "already one plate"
+    if skip is not None:
+        hybrid_line = f"Hybrid search skipped ({skip})"
+    else:
+        from plate_packer.hybrid import consolidate_hybrid
+
+        assert cuts is not None and band_fields is not None
+        typer.echo("Hybrid search starting")
+        placements, hybrid_line = consolidate_hybrid(
+            piece_files,
+            placements,
+            replace(cfg, seed=seed_val),
+            full_masks,
+            origins,
+            raft_cuts,
+            cuts,
+            masks,
+            band_fields,
+            plate_mask,
+            deadline,
+        )
+        typer.echo(hybrid_line)
     # Stage 4: exact transforms + export. When support-aware, the placement
     # anchor (row, col) lives in the FULL-shadow frame (rotate_pair's shared
     # canvas), so the transform is derived from the full mask, not the body
@@ -566,6 +616,7 @@ def pack_command(
         lines.append(improve_line)
     if consolidation_line:
         lines.append(consolidation_line)
+    lines.append(hybrid_line)
     report = "\n".join(lines)
     (Path(out_dir) / "report.txt").write_text(report + "\n", encoding="utf-8")
 

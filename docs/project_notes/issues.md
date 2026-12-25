@@ -12,6 +12,12 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 — [Default hybrid search](https://github.com/jaydee829/plate-packer/pull/43)
+
+Integrated #32–#42, fixed pytest tool imports and enabled live halving,
+iterative mesh refinement and automatic groups. See ADR-024. Baseline
+and durability measurements remain separate.
+
 ### 2026-12-25 - [Automatic mesh group selection](https://github.com/jaydee829/plate-packer/tree/feat/automatic-mesh-groups)
 
 - Both a direct sweep 41 run and a fresh replay of the winning #28

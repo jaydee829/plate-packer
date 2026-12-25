@@ -93,3 +93,18 @@ def test_fine_rejection_only_disqualifies_one_order() -> None:
     assert len(rows) == 6
     assert all(r.layout is None and r.error == "fine collision" for r in rows[:2])
     assert all(r.layout and r.error is None for r in rows[2:])
+
+
+def test_handoff_never_certifies_unresolved_poses() -> None:
+    from plate_packer.fixed_search import halving
+
+    stages = list(halving(_geometry(3, 4), [[0, 1, 2]], 1, 1, 6, 0, handoff=10))
+    trial = stages[0][1][0]
+    assert trial.layout is None
+    assert trial.proposal and len(trial.history) == 1 and trial.history[0] > 0
+
+
+def test_expired_halving_does_no_work() -> None:
+    from plate_packer.fixed_search import halving
+
+    assert not list(halving(_geometry(3, 4), [[0, 1, 2]], 1, 1, 6, 0, deadline=0))
