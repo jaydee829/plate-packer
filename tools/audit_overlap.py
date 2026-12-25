@@ -117,7 +117,14 @@ def main() -> None:
         metavar=("FIRST", "SECOND", "MOVER", "DY", "DX"),
         help="Try tighter blocker first after mesh steps and optional chain replay",
     )
+    parser.add_argument(
+        "--allow-fine-angles",
+        action="store_true",
+        help="Rebuild unconfigured rotations for --verify-chain only",
+    )
     args = parser.parse_args()
+    if args.allow_fine_angles and not args.verify_chain:
+        parser.error("--allow-fine-angles requires --verify-chain")
     if args.reinsert_pair and (not args.mesh_step_px or args.reinsert):
         parser.error("--reinsert-pair requires mesh steps and excludes --reinsert")
     if args.verify_chain and (not args.mesh_step_px or args.reinsert):
@@ -237,24 +244,30 @@ def main() -> None:
                     ),
                 )
                 save()
+            replay = fine
+            if args.allow_fine_angles:
+                from plate_packer.mesh_reinsert import with_replay_angles
+
+                replay = with_replay_angles(files, cfg, args.footprints_dir, fine, cuts, moves)
+                report["allow_fine_angles"] = True
             if args.verify_chain:
                 from plate_packer.mesh_reinsert import verify_chain
 
                 report["chain_check"] = verify_chain(
-                    files, start, cfg, args.footprints_dir, fine, moves
+                    files, start, cfg, args.footprints_dir, replay, moves
                 )
                 save()
             if args.reinsert_pair:
                 from plate_packer.mesh_reinsert import apply_moves, reinsert_pair, verify_chain
 
-                initial = apply_moves(start, fine, moves)[0] if args.verify_chain else start
+                initial = apply_moves(start, replay, moves)[0] if args.verify_chain else start
                 result = reinsert_pair(
-                    files, initial, cfg, args.footprints_dir, fine, *args.reinsert_pair
+                    files, initial, cfg, args.footprints_dir, replay, *args.reinsert_pair
                 )
                 report["pair_search"] = result
                 if result["moves"]:
                     result["audit"] = verify_chain(
-                        files, initial, cfg, args.footprints_dir, fine, result["moves"]
+                        files, initial, cfg, args.footprints_dir, replay, result["moves"]
                     )
                 save()
             if args.reinsert:

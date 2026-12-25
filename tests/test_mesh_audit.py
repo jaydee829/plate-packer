@@ -250,3 +250,36 @@ def test_paired_seats_clear_each_other_on_replay(tmp_path: Path) -> None:
     assert {m["piece"] for m in moves} == {0, 1, 2}
     check = verify_chain(files, poses, cfg, tmp_path, g, moves)
     assert check["pairs_checked"] == 3 and not check["violations"]
+
+
+def test_replay_off_grid_rebuilds_source_frame_without_changing_configured_masks(
+    tmp_path: Path,
+) -> None:
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_reinsert import apply_moves, with_replay_angles
+
+    path = _piece(tmp_path, "fine.stl", True)
+    cfg = PackConfig(plate_mm=(12.0, 8.0), spacing_mm=0.5, support_aware=True)
+    border = np.zeros((80, 120), np.uint8)
+    full = np.ones((27, 47), np.uint8)
+    body = np.zeros_like(full)
+    body[:17, :17] = 1
+    g = Geometry([{0.0: body}], [{0.0: full}], [{0.0: full}], border)
+    poses = [Placement(0, 0, 0, 0, 0.0)]
+    moves = [dict(piece=0, row=0, col=0, angle=15.25)]
+    with pytest.raises(ValueError, match="configured angle"):
+        apply_moves(poses, g, moves)
+    fine = with_replay_angles([path], cfg, tmp_path, g, np.array([5.75]), moves)
+    assert apply_moves(poses, fine, moves)[0][0].angle == 15.25
+    assert set(g.full[0]) == {0.0}
+    rotated = fine.full[0][15.25]
+    assert rotated.shape[0] > 27 and fine.fused(0)
+    assert np.array_equal(rotated != 0, fine.fields[0][15.25] != 0)
+    assert fine.fields[0][15.25].max() > 1
+    with pytest.raises(ValueError, match="border"):
+        apply_moves(poses, fine, [dict(moves[0], row=53)])
+    for invalid in (True, float("nan"), float("inf"), "20"):
+        with pytest.raises(ValueError):
+            with_replay_angles(
+                [path], cfg, tmp_path, g, np.array([5.75]), [dict(moves[0], angle=invalid)]
+            )

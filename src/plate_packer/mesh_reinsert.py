@@ -423,3 +423,62 @@ def reinsert_pair(
             for p in (moved, *match)
         ]
     return result
+
+
+def with_replay_angles(
+    files: list[Path],
+    cfg: PackConfig,
+    cache: Path,
+    g: Geometry,
+    cuts: np.ndarray,
+    moves: list[dict],
+) -> Geometry:
+    """Extend a prepared diagnostic layout with explicit angles for chain replay.
+
+    Rebuild from source in the same cropped frame as mesh export. Keep the
+    original candidate lists intact for reconstruction of the saved search.
+    """
+    from plate_packer.bands import raster_bands
+    from plate_packer.export import read_stl_triangles
+    from plate_packer.footprint_io import file_sha256, load_doc
+    from plate_packer.loading import prepare_mask
+    from plate_packer.packer import rotate_bands, rotate_pair
+
+    if not isinstance(moves, list):
+        raise ValueError("Expected a list of moves")
+    out = Geometry(
+        [v.copy() for v in g.bodies],
+        [v.copy() for v in g.full],
+        [v.copy() for v in g.fields],
+        g.border,
+    )
+    seen: set[int] = set()
+    for move in moves:
+        if not isinstance(move, dict):
+            raise ValueError("Expected a move object")
+        i, a = move.get("piece"), move.get("angle")
+        if type(i) is not int or not 0 <= i < len(files) or i in seen:
+            raise ValueError("Invalid or repeated piece")
+        seen.add(i)
+        if isinstance(a, bool) or not isinstance(a, (int, float)) or not 0 <= a < 360:
+            raise ValueError("Expected angle in [0, 360)")
+        if a in out.full[i]:
+            continue
+        res = cfg.working_res_mm
+        doc = load_doc(cache, file_sha256(files[i]))
+        full = prepare_mask(doc, cfg.spacing_mm, res)[0]
+        body = (
+            prepare_mask(doc, cfg.spacing_mm, res, kind="model_body")[0]
+            if cfg.support_aware
+            else full
+        )
+        field = raster_bands(read_stl_triangles(files[i]), cuts, res, cfg.spacing_mm)
+        if not np.array_equal(field != 0, full):
+            raise ValueError(f"Band and cache geometry disagree for {files[i]}")
+        fr, br, aff = rotate_pair(full, body, a)
+        out.full[i][a] = fr
+        out.bodies[i][a] = br
+        out.fields[i][a] = rotate_bands(field, a, aff, fr, 1)[0]
+        if out.fused(i) != g.fused(i):
+            raise ValueError("Replay angle changed fusion decision")
+    return out
