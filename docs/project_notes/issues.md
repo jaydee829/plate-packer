@@ -12,6 +12,64 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Fine angular adjustments](https://github.com/jaydee829/plate-packer/tree/experiment/tome-fine-angles) on Tome plate 3
+
+Started from #36 with the 30-piece Tome job, 0.1 mm grid, 0.5 mm spacing
+and four bands. The search ran locally. The [saved moves](tome-fine-moves.json)
+include plate 2 from #34 and nine plate 3 placements. To replay, append
+`--verify-chain docs/project_notes/tome-fine-moves.json --allow-fine-angles`
+to the #32 audit after mesh steps. The opt-in flag rebuilds extra rotations
+from the original footprint and mesh. Default angle validation is unchanged.
+
+| Measure | After #36 | Fine adjustments |
+| --- | ---: | ---: |
+| Plate 3 pairs meeting surface spacing | 44/45 | 45/45 |
+| Plate 3 fine pair-band hits | 4,558 | 2,540 |
+| All plates' fine pair-band hits | 13,059 | 11,041 |
+| Known mesh contacts | 3 | 2 |
+
+Replayed from the #32 poses and checked all 100 pairs on plates 2 and 3
+against source surfaces. Plate 1 was unchanged and still has contacts
+10–22 and 18–26. These diagnostics skip nonfinite faces, apply existing
+raft fusion rules and cannot exclude full containment. No export.
+
+#### Does pixel count identify promising angles?
+
+The [441 measured combinations](tome-fine-grid.csv) vary the angles of
+24 and 29 independently by ±5° in 0.5° steps around #36. Kept the other
+eight residents fixed. Adjusted each anchor to preserve its bounding-box
+center as closely as the grid and borders allow. Scored shared pixels
+for each pair in each band and summed them across plate 3. Used FCL
+for the affected pairs and carried forward unchanged pairs from #36.
+
+- No combination cleared 24 and 29. Only five avoided adding a violation.
+  Their ranks by ascending pixel count were 3, 4, 7, 8 and 220. The best
+  pixel count (4,468) left just 0.212 mm between 8 and 29. Spearman rank
+  correlation with violation count was 0.187.
+- In a retrospective comparison, rank the 121 combinations spaced 1°
+  apart by pixels, retain three, then include the 0.5° neighbors along
+  either or both axes. The union had 21 poses and recovered four of the
+  five. A simple ±1° window around the initial pose recovered the same
+  four in 25 poses. These are candidate counts, not runtime measurements.
+  Keep diverse angle regions and use mesh clearance to choose among them.
+
+#### Coordinated search
+
+Used nearest surface points to estimate how translation and rotation
+change each gap. For an intersection, temporarily separated the pair
+along its center line to get a direction. Solved successive linear
+programs with SciPy HiGHS to minimize the worst predicted shortfall from
+0.555 mm, retaining the last five sets of constraints. Limited changes
+to ±3 mm per axis and ±5° per piece around the starting poses. The extra
+0.055 mm was a search buffer for rounding.
+
+Rounded angular changes to 0.01° and positions to 0.1 mm. A one-pixel
+joint refinement restored three of four shortfalls on iteration 8.
+Finally searched the Armaros tail (6) in 0.05° steps and Decataurs base
+(8) in 0.1° steps with local translations. Their selected angles were
+76.754809° and 69.8°. The largest change on plate 3 was +3.71° on
+Decataurs' right wing (11). The final audit used the rounded placements.
+
 ### 2026-12-25 - [Joint pose experiment](https://github.com/jaydee829/plate-packer/tree/experiment/tome-joint-poses) on Tome plate 3
 
 Starting with #34 and #35, kept plates 1 and 2 fixed. On the 0.1 mm grid
