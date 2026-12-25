@@ -187,3 +187,17 @@ def test_mesh_refinement_remains_diagnostic(
     assert trial["pairs_checked"] == 1
     assert trial["fine_hits"] > 0
     assert trial["violations"][0]["after_mm"] == 0
+
+
+def test_mesh_reinsert_keeps_a_failed_chain_diagnostic(
+    audit_job: tuple[dict, list[str], Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("fcl")
+    audit, argv, report, _ = audit_job
+    monkeypatch.setattr(
+        sys, "argv", [*argv, "--mesh-step-px", "1", "--reinsert", "0", "1", "0", "0"]
+    )
+    audit["main"]()
+    result = json.loads(report.read_text())["reinsertion"]
+    assert not result["certified"] and result["trials"]
+    assert not any(r["seats"] for r in result["trials"])
