@@ -630,3 +630,9 @@ This may choose a different order than replaying the best completed trial.
 Only temporary exports passing mesh, margin, containment, shadow and band
 checks can replace the original. Keep spacing and raft policies unchanged.
 Pin the native backend in the runtime environment so CI exercises this path.
+
+Use the same native version as the mesh experiments. The dependency is
+required for installation. If the binary fails to load at runtime, retain
+the raster layout. Treat resource and validation failures the same way.
+Let unexpected programming errors propagate so a broken search cannot
+silently count as a successful raster fallback during durability testing.
