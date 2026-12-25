@@ -100,3 +100,37 @@ def test_chain_requires_exact_configured_rotation(tmp_path: Path) -> None:
     moves[0]["angle"] = 49.02335
     with pytest.raises(ValueError, match="configured angle"):
         verify_chain([tmp_path], ps, PackConfig(), tmp_path, g, moves)
+
+
+def test_cross_plate_replay_audits_both_plates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from plate_packer.config import PackConfig
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_reinsert import verify_chain
+    from plate_packer.packer import Placement
+
+    masks = [{0.0: np.ones((1, 1), np.uint8)} for _ in range(5)]
+    g = Geometry(masks, masks, masks, np.zeros((1, 5), np.uint8))
+    ps = [Placement(i, plate, 0, i, 0.0) for i, plate in enumerate((0, 0, 0, 1, 2))]
+    seen = []
+
+    def audit(files: list, affected: list, cfg: PackConfig, cache: Path, pairs: list) -> list:
+        seen.extend(pairs)
+        assert {p.piece for p in affected if p.plate == 1} == {2, 3}
+        return []
+
+    monkeypatch.setattr("plate_packer.mesh_reinsert.audit_pairs", audit)
+    move = dict(piece=2, plate=2, row=0, col=3, angle=0.0)
+    report = verify_chain([tmp_path] * 5, ps, PackConfig(), tmp_path, g, [move])
+    assert report["plates"] == [1, 2] and seen == [(0, 1), (2, 3)]
+    assert report["fine_hits"] == 1
+    for field, value in [
+        ("plate", 4),
+        ("plate", 0),
+        ("piece", True),
+        ("angle", False),
+        ("col", True),
+    ]:
+        with pytest.raises(ValueError):
+            verify_chain([tmp_path] * 5, ps, PackConfig(), tmp_path, g, [{**move, field: value}])

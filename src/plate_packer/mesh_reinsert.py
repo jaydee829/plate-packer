@@ -52,7 +52,7 @@ def _vertices(
     path: Path, p: Placement, cfg: PackConfig, cache: Path, allow_fusion: bool
 ) -> np.ndarray:
     pose, cut = _pose(path, p, cfg, cache)
-    # Always discarding fusible rafts is safe for rejection only. A
+    # Dropping raft samples when fusion is possible only weakens screening. A
     # mixed pair still needs its full surfaces for the final FCL query.
     points = _surface(path, pose, cut if allow_fusion else 0).reshape(-1, 3)
     points[:, :2] += np.array(cfg.plate_mm) / 2
@@ -246,23 +246,33 @@ def verify_chain(
     ):
         raise ValueError("Expected a complete layout and nonempty move list")
     changed = set()
+    existing = {p.plate + 1 for p in layout}
+    plates = set()
     for move in moves:
-        if not isinstance(move, dict) or set(move) != {"piece", "row", "col", "angle"}:
+        if not isinstance(move, dict) or set(move) - {"plate"} != {"piece", "row", "col", "angle"}:
             raise ValueError("Expected piece, row, col and angle")
         i, y, x, a = (move[k] for k in ("piece", "row", "col", "angle"))
-        if not all(isinstance(n, int) for n in (i, y, x)) or i not in poses or i in changed:
+        if (
+            not all(isinstance(n, int) and not isinstance(n, bool) for n in (i, y, x))
+            or i not in poses
+            or i in changed
+        ):
             raise ValueError("Invalid piece, repeated piece or invalid coordinates")
         # Candidate angles are already rounded to six decimals by angle_candidates.
-        if not isinstance(a, (float, int)) or a not in g.full[i]:
+        if isinstance(a, bool) or not isinstance(a, (float, int)) or a not in g.full[i]:
             raise ValueError(f"Expected a configured angle for piece {i}, got {a}")
         full = g.full[i][a]
         h, w = full.shape
         region = g.border[y : y + h, x : x + w]
         if min(y, x) < 0 or region.shape != full.shape or (region & (full != 0)).any():
             raise ValueError("Move crosses plate border")
-        poses[i] = replace(poses[i], row=y, col=x, angle=a)
+        dest = move.get("plate", poses[i].plate + 1)
+        if isinstance(dest, bool) or not isinstance(dest, int) or dest not in existing:
+            raise ValueError("Expected an existing one-based plate number")
+        plates.update((poses[i].plate, dest - 1))
+        poses[i] = replace(poses[i], plate=dest - 1, row=y, col=x, angle=a)
         changed.add(i)
-    plates = {poses[i].plate for i in changed}
+
     affected = [p for p in poses.values() if p.plate in plates]
     pairs = [(p.piece, q.piece) for p, q in combinations(affected, 2) if p.plate == q.plate]
     rows = audit_pairs(files, affected, cfg, cache, pairs)
