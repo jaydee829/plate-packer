@@ -1,0 +1,189 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1090 1200" width="1090" height="1200">
+<rect width="1090" height="1200" fill="white"/>
+<g font-family="Segoe UI, Arial, sans-serif" fill="#172b40">
+<text x="32" y="42" font-size="31" text-anchor="start" font-weight="700" fill="#172b40">How first-piece choice affected overlap on three plates</text>
+<text x="32" y="76" font-size="18" text-anchor="start" font-weight="400" fill="#172b40">Tome of Demons · 30 pieces · Four height bands · 0.5 mm requested spacing · Seed 0</text>
+<text x="32" y="105" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">Only the first piece changed. The remaining pieces kept their relative difficulty order. Lower is better.</text>
+<text x="32" y="147" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Starting piece</text>
+<text x="320" y="147" font-size="16" text-anchor="start" font-weight="700" fill="#172b40">Overlapping pixels summed across piece pairs and height bands</text>
+<text x="320" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">0</text>
+<line x1="320" y1="186" x2="320" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="422" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">2,000</text>
+<line x1="422" y1="186" x2="422" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="524" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">4,000</text>
+<line x1="524" y1="186" x2="524" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="626" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">6,000</text>
+<line x1="626" y1="186" x2="626" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="728" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">8,000</text>
+<line x1="728" y1="186" x2="728" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="830" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">10,000</text>
+<line x1="830" y1="186" x2="830" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<text x="932" y="177" font-size="14" text-anchor="middle" font-weight="400" fill="#172b40">12,000</text>
+<line x1="932" y1="186" x2="932" y2="1086" stroke="#c0c8d0" stroke-width="1" stroke-dasharray="4 5"/>
+<line x1="320" y1="186" x2="932" y2="186" stroke="#9eafbf" stroke-width="1" stroke-dasharray=""/>
+<line x1="320" y1="186" x2="320" y2="1086" stroke="#9eafbf" stroke-width="1" stroke-dasharray=""/>
+<text x="1040" y="177" font-size="14" text-anchor="end" font-weight="700" fill="#172b40">12-round best</text>
+<text x="32" y="206" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 2 · body</text>
+<line x1="482.027" y1="201" x2="770.6869999999999" y2="201" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="770.6869999999999" cy="201" r="5" fill="#8096a8"/>
+<circle cx="482.027" cy="201" r="5" fill="#15639c"/>
+<circle cx="464.687" cy="201" r="6" fill="#ab4900"/>
+<text x="1040" y="206" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">3,177</text>
+<text x="32" y="236" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros left wing</text>
+<line x1="511.097" y1="231" x2="800.624" y2="231" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="800.624" cy="231" r="5" fill="#8096a8"/>
+<circle cx="511.097" cy="231" r="5" fill="#15639c"/>
+<text x="1040" y="236" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">3,747</text>
+<text x="32" y="266" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros tail</text>
+<line x1="517.37" y1="261" x2="691.9939999999999" y2="261" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="691.9939999999999" cy="261" r="5" fill="#8096a8"/>
+<circle cx="517.37" cy="261" r="5" fill="#15639c"/>
+<text x="1040" y="266" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">3,870</text>
+<text x="32" y="296" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · head</text>
+<line x1="520.43" y1="291" x2="797.309" y2="291" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="797.309" cy="291" r="5" fill="#8096a8"/>
+<circle cx="520.43" cy="291" r="5" fill="#15639c"/>
+<text x="1040" y="296" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">3,930</text>
+<text x="32" y="326" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros whip</text>
+<line x1="535.577" y1="321" x2="752.7349999999999" y2="321" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="752.7349999999999" cy="321" r="5" fill="#8096a8"/>
+<circle cx="535.577" cy="321" r="5" fill="#15639c"/>
+<text x="1040" y="326" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,227</text>
+<text x="32" y="356" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · wing 2</text>
+<line x1="537.362" y1="351" x2="736.4659999999999" y2="351" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="736.4659999999999" cy="351" r="5" fill="#8096a8"/>
+<circle cx="537.362" cy="351" r="5" fill="#15639c"/>
+<text x="1040" y="356" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,262</text>
+<text x="32" y="386" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Outworld Vanguard 1 · body</text>
+<line x1="539.708" y1="381" x2="682.202" y2="381" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="682.202" cy="381" r="5" fill="#8096a8"/>
+<circle cx="539.708" cy="381" r="5" fill="#15639c"/>
+<text x="1040" y="386" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,308</text>
+<text x="32" y="416" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros body with wings</text>
+<line x1="545.318" y1="411" x2="700.7149999999999" y2="411" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="700.7149999999999" cy="411" r="5" fill="#8096a8"/>
+<circle cx="545.318" cy="411" r="5" fill="#15639c"/>
+<text x="1040" y="416" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,418</text>
+<text x="32" y="446" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 3 · body with rock</text>
+<line x1="553.0699999999999" y1="441" x2="646.247" y2="441" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="646.247" cy="441" r="5" fill="#8096a8"/>
+<circle cx="553.0699999999999" cy="441" r="5" fill="#15639c"/>
+<circle cx="455.65999999999997" cy="441" r="6" fill="#ab4900"/>
+<text x="1040" y="446" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,570</text>
+<text x="32" y="476" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 2 · base</text>
+<line x1="560.516" y1="471" x2="693.218" y2="471" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="693.218" cy="471" r="5" fill="#8096a8"/>
+<circle cx="560.516" cy="471" r="5" fill="#15639c"/>
+<text x="1040" y="476" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,716</text>
+<text x="32" y="506" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · body</text>
+<line x1="561.434" y1="501" x2="715.9639999999999" y2="501" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="715.9639999999999" cy="501" r="5" fill="#8096a8"/>
+<circle cx="561.434" cy="501" r="5" fill="#15639c"/>
+<text x="1040" y="506" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,734</text>
+<text x="32" y="536" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · left wing</text>
+<line x1="565.412" y1="531" x2="729.53" y2="531" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="729.53" cy="531" r="5" fill="#8096a8"/>
+<circle cx="565.412" cy="531" r="5" fill="#15639c"/>
+<text x="1040" y="536" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,812</text>
+<text x="32" y="566" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Outworld Vanguard 1 · base</text>
+<line x1="568.0129999999999" y1="561" x2="782.876" y2="561" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="782.876" cy="561" r="5" fill="#8096a8"/>
+<circle cx="568.0129999999999" cy="561" r="5" fill="#15639c"/>
+<text x="1040" y="566" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,863</text>
+<text x="32" y="596" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · base</text>
+<line x1="569.39" y1="591" x2="801.0319999999999" y2="591" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="801.0319999999999" cy="591" r="5" fill="#8096a8"/>
+<circle cx="569.39" cy="591" r="5" fill="#15639c"/>
+<text x="1040" y="596" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">4,890</text>
+<text x="32" y="626" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · body</text>
+<line x1="587.954" y1="621" x2="699.746" y2="621" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="699.746" cy="621" r="5" fill="#8096a8"/>
+<circle cx="587.954" cy="621" r="5" fill="#15639c"/>
+<text x="1040" y="626" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,254</text>
+<text x="32" y="656" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · base</text>
+<line x1="598.919" y1="651" x2="711.935" y2="651" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="711.935" cy="651" r="5" fill="#8096a8"/>
+<circle cx="598.919" cy="651" r="5" fill="#15639c"/>
+<text x="1040" y="656" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,469</text>
+<text x="32" y="686" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · tail</text>
+<line x1="600.653" y1="681" x2="749.675" y2="681" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="749.675" cy="681" r="5" fill="#8096a8"/>
+<circle cx="600.653" cy="681" r="5" fill="#15639c"/>
+<text x="1040" y="686" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,503</text>
+<text x="32" y="716" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Muzulk 3 · base</text>
+<line x1="602.999" y1="711" x2="741.923" y2="711" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="741.923" cy="711" r="5" fill="#8096a8"/>
+<circle cx="602.999" cy="711" r="5" fill="#15639c"/>
+<text x="1040" y="716" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,549</text>
+<text x="32" y="746" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · left wing</text>
+<line x1="604.0699999999999" y1="741" x2="819.188" y2="741" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="819.188" cy="741" r="5" fill="#8096a8"/>
+<circle cx="604.0699999999999" cy="741" r="5" fill="#15639c"/>
+<text x="1040" y="746" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,570</text>
+<text x="32" y="776" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · right wing</text>
+<line x1="608.966" y1="771" x2="841.985" y2="771" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="841.985" cy="771" r="5" fill="#8096a8"/>
+<circle cx="608.966" cy="771" r="5" fill="#15639c"/>
+<text x="1040" y="776" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,666</text>
+<text x="32" y="806" font-size="15" text-anchor="start" font-weight="700" fill="#172b40">Kabeiroth 2 · body (default)</text>
+<line x1="614.372" y1="801" x2="768.596" y2="801" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="768.596" cy="801" r="5" fill="#8096a8"/>
+<circle cx="614.372" cy="801" r="5" fill="#15639c"/>
+<circle cx="556.283" cy="801" r="6" fill="#ab4900"/>
+<text x="1040" y="806" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,772</text>
+<text x="32" y="836" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Decataurs 1 · right wing</text>
+<line x1="622.277" y1="831" x2="870.545" y2="831" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="870.545" cy="831" r="5" fill="#8096a8"/>
+<circle cx="622.277" cy="831" r="5" fill="#15639c"/>
+<text x="1040" y="836" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">5,927</text>
+<text x="32" y="866" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · body</text>
+<line x1="627.785" y1="861" x2="808.631" y2="861" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="808.631" cy="861" r="5" fill="#8096a8"/>
+<circle cx="627.785" cy="861" r="5" fill="#15639c"/>
+<text x="1040" y="866" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">6,035</text>
+<text x="32" y="896" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Tamareth 2 · wing 1</text>
+<line x1="636.557" y1="891" x2="852.236" y2="891" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="852.236" cy="891" r="5" fill="#8096a8"/>
+<circle cx="636.557" cy="891" r="5" fill="#15639c"/>
+<text x="1040" y="896" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">6,207</text>
+<text x="32" y="926" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Vulduk 2 · base</text>
+<line x1="644.564" y1="921" x2="760.181" y2="921" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="760.181" cy="921" r="5" fill="#8096a8"/>
+<circle cx="644.564" cy="921" r="5" fill="#15639c"/>
+<text x="1040" y="926" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">6,364</text>
+<text x="32" y="956" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Kabeiroth 2 · base</text>
+<line x1="657.569" y1="951" x2="883.754" y2="951" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="883.754" cy="951" r="5" fill="#8096a8"/>
+<circle cx="657.569" cy="951" r="5" fill="#15639c"/>
+<text x="1040" y="956" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">6,619</text>
+<text x="32" y="986" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros sword</text>
+<line x1="670.472" y1="981" x2="894.362" y2="981" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="894.362" cy="981" r="5" fill="#8096a8"/>
+<circle cx="670.472" cy="981" r="5" fill="#15639c"/>
+<text x="1040" y="986" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">6,872</text>
+<text x="32" y="1016" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros head</text>
+<line x1="684.4459999999999" y1="1011" x2="918.332" y2="1011" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="918.332" cy="1011" r="5" fill="#8096a8"/>
+<circle cx="684.4459999999999" cy="1011" r="5" fill="#15639c"/>
+<text x="1040" y="1016" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">7,146</text>
+<text x="32" y="1046" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros right wing</text>
+<line x1="695.258" y1="1041" x2="828.164" y2="1041" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="828.164" cy="1041" r="5" fill="#8096a8"/>
+<circle cx="695.258" cy="1041" r="5" fill="#15639c"/>
+<text x="1040" y="1046" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">7,358</text>
+<text x="32" y="1076" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Armaros base</text>
+<line x1="719.789" y1="1071" x2="889.568" y2="1071" stroke="#bdcdda" stroke-width="2" stroke-dasharray=""/>
+<circle cx="889.568" cy="1071" r="5" fill="#8096a8"/>
+<circle cx="719.789" cy="1071" r="5" fill="#15639c"/>
+<circle cx="541.391" cy="1071" r="6" fill="#ab4900"/>
+<text x="1040" y="1076" font-size="15" text-anchor="end" font-weight="600" fill="#15639c">7,839</text>
+<line x1="320" y1="1086" x2="932" y2="1086" stroke="#9eafbf" stroke-width="1" stroke-dasharray=""/>
+<circle cx="190" cy="1119" r="5" fill="#8096a8"/>
+<text x="203" y="1125" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">Initial</text>
+<circle cx="384" cy="1119" r="5" fill="#15639c"/>
+<text x="397" y="1125" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">Best through 12 rounds</text>
+<circle cx="663" cy="1119" r="5" fill="#ab4900"/>
+<text x="676" y="1125" font-size="16" text-anchor="start" font-weight="400" fill="#172b40">Best through 120 rounds (four starts)</text>
+<text x="32" y="1161" font-size="15" text-anchor="start" font-weight="400" fill="#172b40">Each pixel is 0.4 mm on a side. A fit requires zero overlap and a 0.1 mm replay. Numbers after model names indicate pose.</text>
+</g>
+</svg>
