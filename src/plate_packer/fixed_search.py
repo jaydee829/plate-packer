@@ -182,6 +182,7 @@ def halving(
     """
     if initial < 1 or not orders:
         raise ValueError("need orders and a positive initial sweep budget")
+    # A single scratch buffer is safe because each path is advanced synchronously.
     observed: list[Placement] = []
 
     def capture(ps: list[Placement]) -> None:

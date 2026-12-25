@@ -1,5 +1,6 @@
 """Try one fewer plate with a bounded raster search and preflighted FCL refinement."""
 
+import importlib
 from pathlib import Path
 from time import monotonic
 
@@ -79,12 +80,10 @@ def consolidate_hybrid(
     target = max(p.plate for p in baseline)
     status = f"Hybrid search for {target} plate(s)"
     try:
+        importlib.import_module("fcl")
         proposal, detail = _proposal(cfg, bodies, fulls, fields, border, target, deadline)
         status += f", {detail}"
         if proposal:
-            import importlib
-
-            importlib.import_module("fcl")
             candidate = []
             for plate in sorted({p.plate for p in proposal}):
                 poses = [p for p in proposal if p.plate == plate]
@@ -105,6 +104,6 @@ def consolidate_hybrid(
                 if checks[k]
             )
             status += f", preflight failed ({failures})"
-    except (ImportError, ValueError, RuntimeError) as exc:
-        status += f", {exc}"
+    except (ImportError, ValueError, RuntimeError, OSError, MemoryError) as exc:
+        status += f", {type(exc).__name__} {exc}"
     return baseline, status + ", retained raster layout"

@@ -125,7 +125,7 @@ def _pack_pair(tmp_path: Path, offset: float = 0.0, budget: str = "0") -> tuple[
         box.apply_translation([0, 0, bottom + 1])
         box.export(tmp_path / f"{name}.stl")
     cfg = tmp_path / "config.toml"
-    cfg.write_text("[printer]\nplate_mm=[12,8]\n[packing]\nz_bands=4\nspacing_mm=0.6\n")
+    cfg.write_text("[printer]\nplate_mm=[12,8]\n[packing]\nspacing_mm=0.6\n")
     result = CliRunner().invoke(
         app,
         [
