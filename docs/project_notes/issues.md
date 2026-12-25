@@ -12,6 +12,59 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Joint pose experiment](https://github.com/jaydee829/plate-packer/tree/experiment/tome-joint-poses) on Tome plate 3
+
+Starting with #34 and #35, kept plates 1 and 2 fixed. On the 0.1 mm grid
+at 0.5 mm spacing, moving Muzulk's pose 2 base (24) by +1.9 mm X and
++0.2 mm Y and Vanguard (29) by −0.3 mm Y improved the remaining contact.
+Both retained their initial angles. Add
+`--verify-chain docs/project_notes/tome-joint-moves.json` to the #32
+audit after mesh steps to replay both plates' moves.
+
+| Measure | After #34 | Joint poses |
+| --- | ---: | ---: |
+| Plate 3 pairs passing surface spacing | 44/45 | 44/45 |
+| Minimum relative motion to separate 24 and 29 | 3.158 mm | 1.803 mm |
+| Minimum relative motion to reach 0.5 mm | 3.650 mm | 2.506 mm |
+| Plate 3 fine pair-band hits | 5,782 | 4,558 |
+| All three plates' fine pair-band hits | 14,283 | 13,059 |
+
+Relative motion ignores other residents. Rechecked all 45 pairs from
+the STLs and scanned a 3.5 mm disk around the new contact. The shortest
+escape moves Vanguard by −1.2 mm X and −2.2 mm Y into pieces 11 and 12.
+Appending `--reinsert-pair 12 11 29 -22 -12` tried 23,842,944 base
+anchors across the three plates with the wing absent. FCL rejected
+all 218 survivors for Tamareth's base (12).
+
+The local search used two passes. The [section results](tome-joint-rotations.csv)
+and [replay](tome-joint-moves.json) capture the experiment. Production
+packing is unchanged.
+
+- Ranked all 12 × 12 configured rotation pairs by coordinate descent
+  over ten pieces with three starts. Sampled 23 horizontal mesh sections
+  between 0.33 and 75.5 mm, omitting low sections for fused pairs.
+  The section score sums pixels of one contour inside a five-pixel
+  dilation of the other, across pairs and sections. Lower is better.
+  Searched ±112 pixels per axis around center-adjusted endpoint anchors
+  and ±45 for neighbors, clipped to legal anchors. The two leading
+  layouts cleared 24 against 29 but failed five and nine spacing checks
+  respectively in FCL. For 12 promising angle pairs also varied rotations
+  of 8, 11, 12 (upper neighbors, up to 100 pixels for 11), then separately
+  6, 9, 14, 25 (right neighbors, up to 75 pixels). Neither lowered the
+  leading score. Section scores are heuristic and cannot certify spacing.
+- Fixed the eight neighbors and screened poses against them without the
+  other endpoint. Tested base rows 754–762 and columns 397–570 at
+  90°, 101.381463°, 112.5° and 119.25796°. Tested Vanguard rows 0–75
+  and columns 310–445 at 62.611541°, 67.5° and 79.746787°. FCL retained
+  1,379 base poses and 23 Vanguard poses, the latter all at 67.5°.
+  For each angle pair, used a Euclidean distance transform to query
+  relative translations in order of increasing distance from the
+  reachable set until FCL reported the requested gap. This ranks
+  near misses without treating them as seats.
+
+Three contacts remain. Surface checks use the existing raft fusion rules,
+exclude nonfinite faces and cannot detect full containment. No export.
+
 ### 2026-12-25 - [Paired mesh reinsertion](https://github.com/jaydee829/plate-packer/tree/feat/mesh-pair-search) on Tome plate 3
 
 Replayed the plate 2 solution from #34. On plate 3, moving the Vanguard
