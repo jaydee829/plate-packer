@@ -481,6 +481,10 @@ their geometry occupies different heights.
 ### Experiment: Iterative band feedback (2026-12-21)
 
 Keep [#23](https://github.com/jaydee829/plate-packer/pull/23) offline.
+ADR-020 remains unchanged. Both orders retained the 11/8/9/2 layout.
+The first zero-cost plate wins in shuffled order, so the seed affects
+plate selection as well as tie breaks. Individual OpenCV correlations
+are float32 estimates. Accumulate their rounded values in float64.
 The evidence is inconclusive. One seed gave lower wing overlap and
 nearly unchanged tail overlap. Neither order saved a plate. Start
 each insertion in the lowest band, then weight it 8 and other bands 4.

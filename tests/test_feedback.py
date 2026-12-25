@@ -39,6 +39,37 @@ def test_feedback_moves_resident_to_clear_upper_band() -> None:
     validate_layout(g, result, 7)
 
 
+def test_large_band_costs_do_not_create_a_false_tie(monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections import Counter
+    from random import Random
+
+    from plate_packer.feedback import _move
+
+    g, ps = _job(2)
+    # Both correlations are individually representable. Their sum needs
+    # an extra bit to keep the right anchor strictly more expensive.
+    maps = iter([np.full((1, 2), 2**24, np.float32), np.array([[0, 1]], np.float32)])
+    monkeypatch.setattr("cv2.matchTemplate", lambda *args: next(maps))
+    move = _move(g, ps, ps[1], 1, 2, Counter(), Random(0), True)
+    assert move is not None and move.col == 0
+
+
+def test_feedback_fits_over_a_raft_inside_a_border() -> None:
+    from collections import Counter
+    from random import Random
+
+    from plate_packer.feedback import _move
+
+    full = [{0.0: np.ones((3, 4), np.uint8)} for _ in range(2)]
+    bodies = [{0.0: np.pad(np.ones((3, 2), np.uint8), ((0, 0), (0, 2)))} for _ in full]
+    border = np.pad(np.zeros((3, 6), np.uint8), 1, constant_values=1)
+    g = Geometry(bodies, full, full, border)
+    ps = [Placement(i, i, 1, 1, 0.0) for i in range(2)]
+    move = _move(g, ps, ps[1], 1, 1, Counter(), Random(0), True)
+    assert move == Placement(1, 0, 1, 3, 0.0)
+    validate_layout(g, [ps[0], move], 1)
+
+
 def test_raft_pixels_do_not_trigger_feedback() -> None:
     g, _ = _job(2)
     g.bodies = [{0.0: np.array([[0, 1]], np.uint8)}, {0.0: np.zeros((1, 1), np.uint8)}]

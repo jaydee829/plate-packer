@@ -93,7 +93,9 @@ def _move(
             h, w = full.shape
             if h > len(g.border) or w > g.border.shape[1]:
                 continue
-            cost = np.zeros((len(g.border) - h + 1, g.border.shape[1] - w + 1), np.float32)
+            # OpenCV returns float32 per band. Preserve unit differences
+            # when the sum of rounded correlations exceeds 2**24.
+            cost = np.zeros((len(g.border) - h + 1, g.border.shape[1] - w + 1), np.float64)
             if g.border.any():
                 cost[~legal_placement_map(g.border, full)] = np.inf
             for (bit, body), board in boards.items():
