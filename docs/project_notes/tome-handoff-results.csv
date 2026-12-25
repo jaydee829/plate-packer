@@ -1,0 +1,7 @@
+Coarse threshold,Sweep,Coarse hits,Fine hits,Raster search (s),Mesh pass and audit (s),Pairs clear,Contacts,Plate 1 failures,Plate 2 failures,Plate 3 failures,Angles over 5 degrees from reference
+4000,11,3667,40529,37.8,410.2,111,22,6,12,7,9
+2000,29,1981,19642,84.3,361.2,116,8,1,11,8,7
+1500,41,1475,14290,107.2,355.6,116,2,2,12,6,5
+1300,116,1299,11620,246.3,320.2,118,2,2,11,5,3
+1200,156,1200,10497,331.5,345.6,117,2,4,11,4,1
+1199,157,1199,10523,334.6,395.1,117,3,4,11,4,1
