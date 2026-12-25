@@ -769,5 +769,12 @@ def test_default_hybrid_rejects_impossible_consolidation(
     src = _setup(tmp_path, monkeypatch, boxes=((18, 18, 5),) * 4)
     result = runner.invoke(app, ["pack", str(src)])
     assert result.exit_code == 0, result.output
-    assert "Hybrid search" in result.output and "retained" in result.output
+    assert "no handoff, retained raster layout" in result.output
     assert (tmp_path / "plates" / "plate_02.stl").exists()
+
+
+def test_hybrid_skip_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    src = _setup(tmp_path, monkeypatch)
+    result = runner.invoke(app, ["pack", str(src), "--budget", "0"])
+    assert result.exit_code == 0, result.output
+    assert "Hybrid search skipped (greedy only)" in result.output

@@ -56,6 +56,8 @@ from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 
 ## Height-aware nesting
 
+With the new four-band default, unseated meshes fail the Z=0 check. Set `z_bands = 1` to restore the legacy XY path.
+
 Set `z_bands = 8` under `[packing]` for eight equal intervals across the
 combined Z extent of this job. A job spanning 0–80 mm gets 10 mm bands.
 All models share those heights and retain their input Z coordinates. Seat

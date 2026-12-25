@@ -31,6 +31,12 @@ Run `uv run plate-packer pack example_stls --out fresh-plates` in a fresh output
 directory. Packing uses four shared height bands so shorter parts can fit
 under overhangs. All parts stay at their original height.
 
+**Compatibility change.** Each input must now sit at Z=0 within 0.05 mm of the bed and the other inputs. Offset meshes fail before
+packing. Seat them or set `z_bands = 1` under `[packing]` for legacy jobs.
+See [clearance assumptions](docs/configuration.md#height-aware-nesting).
+Installation requires a platform with a python-fcl 0.7.0.11 wheel, even
+when running with `--no-hybrid`.
+
 For verified multi-plate jobs with positive spacing, consolidation and a
 positive budget, the packer tries one fewer plate. It varies the first two
 pieces and uses successive halving, starting with six sweeps. The first
@@ -39,7 +45,7 @@ FCL translation and rotation. The threshold scales with cell area. A stalled
 plate gets one automatic group retry. Group selection has only been evaluated
 on one Tome layout and perturbations of it.
 
-The initial search gets half the coarse budget. Halving uses the time left
+The initial search retains its full coarse budget. If it stalls early, halving uses the time left
 until the original deadline, checked between sweeps. Fine packing, mesh
 refinement and preflight can add minutes, require several GB of RAM and
 temporarily write a second set of STLs. The report records the handoff and

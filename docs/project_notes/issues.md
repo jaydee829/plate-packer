@@ -12,7 +12,7 @@ This file tracks work history and ticket references.
 
 ## Log
 
-### 2026-12-25 — [Default hybrid search](https://github.com/jaydee829/plate-packer/tree/feat/default-hybrid)
+### 2026-12-25 — [Default hybrid search](https://github.com/jaydee829/plate-packer/pull/43)
 
 Integrated #32–#42, fixed pytest tool imports and enabled live halving,
 iterative mesh refinement and automatic groups. See ADR-024. Baseline

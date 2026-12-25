@@ -34,7 +34,7 @@ A tool that packs pre-supported resin (MSLA) models onto build plates using true
 
 These were deliberately chosen in `PLATEPACKER_SEED.md`; don't propose alternatives unless the user reopens them:
 
-1. **Footprints and height bands** — by default, use one vertical XY shadow. ADR-020 enables 2–16 shared world-Z bands for overhang nesting. Preserve the existing gated raft exception and check that all inputs sit at Z=0 before banded packing.
+1. **Footprints and height bands** — use four bands and hybrid refinement by default (ADR-024). Set `z_bands = 1` for a single vertical XY shadow. ADR-020 enables 2–16 shared world-Z bands for overhang nesting. Preserve the existing gated raft exception and check that all inputs sit at Z=0 before banded packing.
 2. **Raster, not vector** — footprints are binary numpy masks (~0.05–0.1 mm/px, configurable). No shapely/NFP/polygon clipping; non-manifold meshes must rasterize fine because topological validity is never required.
 3. **Collision via FFT cross-correlation** — `scipy.signal.fftconvolve` of plate occupancy vs. candidate mask gives overlap at every translation at once; zero pixels = legal placements. One convolution per rotation step.
 4. **"Doesn't fit" is provable, not a timeout** — no zeros across all rotations means the piece spills to a new plate. The objective is minimizing plate count.

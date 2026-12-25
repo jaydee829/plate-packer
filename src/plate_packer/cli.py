@@ -202,7 +202,7 @@ def pack_command(
         None,
         "--budget",
         help="coarse-search budget in seconds (0 = plain greedy; default: config). "
-        "Up to (beam+1) fine packs and all ejection retries run outside this budget.",
+        "Up to (beam+1) fine packs, ejection retries, FCL and preflight run outside this budget.",
     ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
     coarse_res: float = typer.Option(
@@ -383,15 +383,28 @@ def pack_command(
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
     consolidation_line = None
-    use_hybrid = (
-        hybrid
-        and not (mesh_refine or mesh_iterative or no_verify)
-        and cfg.consolidate
-        and cfg.z_bands > 1
-        and cfg.spacing_mm > 0
-        and budget_s > 0
-        and len(masks) >= 2
+    skip = next(
+        (
+            reason
+            for condition, reason in (
+                (not hybrid, "disabled"),
+                (mesh_refine or mesh_iterative, "local mesh mode"),
+                (budget_s <= 0, "greedy only"),
+                (no_verify, "verification disabled"),
+                (not cfg.consolidate, "consolidation disabled"),
+                (cfg.z_bands < 2, "single band"),
+                (cfg.spacing_mm <= 0, "zero spacing"),
+                (len(masks) < 2, "one piece"),
+            )
+            if condition
+        ),
+        None,
     )
+    if skip is None:
+        typer.echo(
+            "Hybrid search uses remaining coarse time. "
+            "FCL and preflight can add minutes and require several GB of RAM."
+        )
     deadline = monotonic() + budget_s
     if budget_s > 0:
         try:
@@ -400,7 +413,7 @@ def pack_command(
                 plate_shape,
                 plate_mask=plate_mask,
                 choose=choose,
-                budget_s=budget_s / 2 if use_hybrid else budget_s,
+                budget_s=budget_s,
                 min_improvement=cfg.min_improvement,
                 patience=cfg.patience,
                 seed=seed_val,
@@ -536,8 +549,11 @@ def pack_command(
             typer.echo(f"Mesh refinement retained the original layout. Candidate checks: {checks}")
         else:
             typer.echo(f"Mesh refinement saved one plate. Checked {checks['pairs_checked']} pairs.")
-    hybrid_line = None
-    if use_hybrid and max(p.plate for p in placements) > 0:
+    if skip is None and max(p.plate for p in placements) == 0:
+        skip = "already one plate"
+    if skip is not None:
+        hybrid_line = f"Hybrid search skipped ({skip})"
+    else:
         from plate_packer.hybrid import consolidate_hybrid
 
         assert cuts is not None and band_fields is not None
@@ -600,8 +616,7 @@ def pack_command(
         lines.append(improve_line)
     if consolidation_line:
         lines.append(consolidation_line)
-    if hybrid_line:
-        lines.append(hybrid_line)
+    lines.append(hybrid_line)
     report = "\n".join(lines)
     (Path(out_dir) / "report.txt").write_text(report + "\n", encoding="utf-8")
 

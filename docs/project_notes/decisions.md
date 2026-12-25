@@ -619,8 +619,11 @@ a fully clear retry may replace it. ADR-021 preflight still applies.
 
 ## ADR-024 — Default to four bands and guarded mesh refinement (2026-12-25)
 
-Keep the raster result as a fallback. Spend at most half the coarse budget
-on the initial improvement search and use remaining wall time for a fixed
+Supersedes the single-shadow default in ADR-001 and ADR-020. Four bands
+allow overhangs while keeping the per-pixel cost bounded, and gave useful
+starting poses on Tome. Offset jobs require explicit single-band mode.
+Keep the raster result as a fallback. Preserve the initial improvement
+budget and use remaining wall time after an early stall for a fixed
 target of one fewer plate. Hand the first live crossing of 1,500 coarse
 cells at 0.4 mm to the iterative solver with automatic group selection.
 This may choose a different order than replaying the best completed trial.

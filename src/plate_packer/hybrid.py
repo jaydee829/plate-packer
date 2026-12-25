@@ -82,6 +82,9 @@ def consolidate_hybrid(
         proposal, detail = _proposal(cfg, bodies, fulls, fields, border, target, deadline)
         status += f", {detail}"
         if proposal:
+            import importlib
+
+            importlib.import_module("fcl")
             candidate = []
             for plate in sorted({p.plate for p in proposal}):
                 poses = [p for p in proposal if p.plate == plate]
@@ -102,6 +105,6 @@ def consolidate_hybrid(
                 if checks[k]
             )
             status += f", preflight failed ({failures})"
-    except (ValueError, RuntimeError) as exc:
+    except (ImportError, ValueError, RuntimeError) as exc:
         status += f", {exc}"
     return baseline, status + ", retained raster layout"
