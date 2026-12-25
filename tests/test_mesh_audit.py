@@ -231,3 +231,22 @@ def test_chain_audits_stationary_neighbors_and_preserves_input(tmp_path: Path) -
         verify_chain([path] * 3, ps, cfg, tmp_path, g, moves * 2)
     with pytest.raises(ValueError):
         verify_chain([path] * 3, ps, cfg, tmp_path, g, [dict(piece=2, row=0, col=62, angle=0.0)])
+
+
+def test_paired_seats_clear_each_other_on_replay(tmp_path: Path) -> None:
+    pytest.importorskip("fcl")
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_reinsert import reinsert_pair, verify_chain
+
+    path = _piece(tmp_path, "pair.stl", True)
+    cfg = PackConfig(plate_mm=(7.9, 2.7), spacing_mm=0.5, support_aware=True)
+    masks = [{0.0: np.ones((27, 47), np.uint8)} for _ in range(3)]
+    g = Geometry(masks, masks, masks, np.zeros((27, 79), np.uint8))
+    poses = [Placement(i, 0, 0, x, 0.0) for i, x in enumerate((7, 0, 15))]
+    files = [path] * 3
+    result = reinsert_pair(files, poses, cfg, tmp_path, g, 1, 2, 0, 0, 9)
+    moves = result["moves"]
+    assert moves[0]["col"] == 16
+    assert {m["piece"] for m in moves} == {0, 1, 2}
+    check = verify_chain(files, poses, cfg, tmp_path, g, moves)
+    assert check["pairs_checked"] == 3 and not check["violations"]

@@ -134,3 +134,63 @@ def test_cross_plate_replay_audits_both_plates(
     ]:
         with pytest.raises(ValueError):
             verify_chain([tmp_path] * 5, ps, PackConfig(), tmp_path, g, [{**move, field: value}])
+
+
+def test_pair_search_rechecks_relative_motion_and_can_split_plates(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from plate_packer import mesh_reinsert as m
+    from plate_packer.config import PackConfig
+    from plate_packer.mesh_refine import Offset, PairDistances
+    from plate_packer.packer import Placement
+
+    def distances(
+        files: list[Path], ps: list[Placement], cfg: PackConfig, cache: Path
+    ) -> PairDistances:
+        def query(i: int, j: int, offsets: list[Offset]) -> list[float]:
+            return [abs(ps[i].col + x - ps[j].col) * 0.1 for _, x in offsets]
+
+        return query
+
+    monkeypatch.setattr(m, "_pair_distances", distances)
+    left = Placement(1, 0, 3, 10, 90.0)
+    right = Placement(2, 0, 3, 11, 0.0)
+    cfg = PackConfig(spacing_mm=0.5)
+    assert m._match([], cfg, tmp_path, [left], [right]) is None
+    far = Placement(2, 0, 3, 15, 0.0)
+    assert m._match([], cfg, tmp_path, [left], [right, far]) == (left, far)
+    other = Placement(1, 1, 3, 10, 90.0)
+    assert m._match([], cfg, tmp_path, [left, other], [right]) == (other, right)
+
+
+def test_impossible_first_blocker_ends_search(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from plate_packer import mesh_reinsert as m
+    from plate_packer.config import PackConfig
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.packer import Placement
+
+    masks = [{0.0: np.ones((1, 1), np.uint8)} for _ in range(3)]
+    g = Geometry(masks, masks, masks, np.zeros((2, 3), np.uint8))
+    ps = [Placement(i, 0, 0, i, 0.0) for i in range(3)]
+
+    def screen(
+        files: list[Path],
+        layout: list[Placement],
+        cfg: PackConfig,
+        cache: Path,
+        g: Geometry,
+        piece: int,
+        layers: list[float],
+    ) -> dict:
+        assert piece == 2 and [p.piece for p in layout] == [0, 2]
+        assert layout[0].row == 1
+        return {(0, 0.0): np.ones((2, 3))}
+
+    monkeypatch.setattr(m, "screen", screen)
+    result = m.reinsert_pair([tmp_path] * 3, ps, PackConfig(), tmp_path, g, 2, 1, 0, 1, 0)
+    assert result["moves"] == [] and result["trials"] == [
+        dict(piece=2, anchors=6, checked=0, seats=0)
+    ]
+    assert ps[0].row == 0

@@ -12,6 +12,48 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Paired mesh reinsertion](https://github.com/jaydee829/plate-packer/tree/feat/mesh-pair-search) on Tome plate 3
+
+Replayed the plate 2 solution from #34. On plate 3, moving the Vanguard
+body (29) by −36 rows and −6 columns clears Muzulk's pose 2 base (24).
+That requires removing Decataurs' right wing (11) and Tamareth's pose 2
+base (12). To reproduce, append these flags to the #32 audit command
+after the mesh steps.
+
+```
+--verify-chain docs/project_notes/tome-plate-2-moves.json --reinsert-pair 12 11 29 -36 -6
+```
+
+The first two IDs are ordered by the caller. Try the tighter piece first.
+The search removes both blockers while testing seats against fixed residents.
+It stops at an empty seat list. Otherwise it returns the first compatible
+pair, checking relative motion on a shared plate. The CLI audits all pairs
+on the affected plates. A successful local match can leave unrelated conflicts.
+
+At 0.5 mm spacing and 0.1 mm resolution, the eight configured angles for
+piece 12 gave 23,842,944 in-bounds anchors across three plates. The vertex
+screen retained 209, all on plate 3. FCL rejected all 209 even without
+piece 11. This avoided a full wing search.
+
+Two additional local experiments used the same layout and spacing.
+
+- Moving either endpoint alone on plate 3 over its 12 configured angles
+  yielded no seat. FCL rejected 1,158 screened survivors for piece 24 and
+  3,088 for piece 29.
+- At the original rotation, 760 in-bounds shifts of 29 within 5 mm cleared
+  24. Of these, 400 also cleared the fixed residents after removing 11
+  and 12. The other 360 hit Decataurs' pose 1 base (8). For the 400 shifts,
+  screened all eight rotations of 12 against fixed residents and 29.
+  No base seats were possible on plates 1 or 2, whose residents were
+  unchanged. Plate 3 yielded 15,302 candidate combinations representing
+  298 distinct relative translations grouped by angle. FCL rejected all
+  298 against 29 alone (4 at 67.5°, 282 at 22.5°, 12 at 45°).
+
+Three surface contacts remain overall. The sweep leaves open moving 8,
+rotating 29 while ejecting neighbors, and moving both contact endpoints.
+As in #34, surface checks skip nonfinite faces, apply the existing raft
+fusion rules and cannot detect full containment. No plates were exported.
+
 ### 2026-12-25 - [PR #34](https://github.com/jaydee829/plate-packer/pull/34) Armaros base reinsertion
 
 Started from the saved #32 final diagnostic poses. Moved the Armaros
