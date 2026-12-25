@@ -12,6 +12,28 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [#39](https://github.com/jaydee829/plate-packer/pull/39) Tome containment follow-up
+
+Screened 10, 15 and 13 flagged pairs on plates 1–3 in both directions.
+A local script recursively split triangles until each bounding box spanned
+at most two cells per axis on a 0.2 mm grid. It marked those boxes and
+labeled empty space using six-connected exterior reachability. We tested
+every finite opposing vertex and counted hits at or below the smaller
+accepted raft cut separately. Non-fusing pairs used no exemption.
+A test detected an enclosed fragment and cleared space between supports.
+
+74 of 76 directions had no surface-cell or trapped hits above that cutoff.
+Only piece 16 against pieces 1 and 2 on plate 2 needed follow-up. All hits
+were below 1.19 mm on support feet and stems. The main wing starts at 5 mm.
+FCL confirmed contact with the neighboring raft regions (1.25 mm cuts)
+and cleared body spacing. No evidence of model containment surfaced.
+Open meshes can leak during flood fill, and slicer repairs may change them.
+
+Exported three local slicer inspection copies with 9, 11 and 10 pieces.
+Omitted 0, 576 and 768 nonfinite triangles. Readback matched every finite
+transformed triangle exactly. Four-band verification still rejects these
+layouts. Production checks remain unchanged.
+
 ### 2026-12-25 - [Temporary STL preflight and joint refinement](https://github.com/jaydee829/plate-packer/tree/feat/mesh-preflight)
 
 The generalized solver started from #37 on plate 1 and reproduced all nine
