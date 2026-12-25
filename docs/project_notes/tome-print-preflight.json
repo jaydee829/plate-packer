@@ -1,0 +1,367 @@
+[
+  {
+    "ok": false,
+    "pairs_checked": 36,
+    "parts": [
+      {
+        "piece": 4,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 5,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 17,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 18,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 22,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 26,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      }
+    ],
+    "spacing": [],
+    "containment": [
+      [
+        4,
+        5
+      ],
+      [
+        4,
+        7
+      ],
+      [
+        4,
+        22
+      ],
+      [
+        5,
+        17
+      ],
+      [
+        5,
+        22
+      ],
+      [
+        10,
+        18
+      ],
+      [
+        10,
+        22
+      ],
+      [
+        15,
+        22
+      ],
+      [
+        18,
+        22
+      ],
+      [
+        18,
+        26
+      ]
+    ],
+    "shadow": [],
+    "bands": [
+      {
+        "plate": 1,
+        "error": "Z band collision on STL_Pose2_Base_Supported.stl in band 1"
+      }
+    ],
+    "piece_ids": [
+      4,
+      5,
+      7,
+      10,
+      15,
+      17,
+      18,
+      22,
+      26
+    ],
+    "plate": 1
+  },
+  {
+    "ok": false,
+    "pairs_checked": 55,
+    "parts": [
+      {
+        "piece": 1,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 3,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 16,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 20,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 21,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 27,
+        "nonfinite": 576,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 28,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      }
+    ],
+    "spacing": [],
+    "containment": [
+      [
+        0,
+        3
+      ],
+      [
+        0,
+        19
+      ],
+      [
+        1,
+        2
+      ],
+      [
+        1,
+        16
+      ],
+      [
+        1,
+        19
+      ],
+      [
+        1,
+        21
+      ],
+      [
+        1,
+        27
+      ],
+      [
+        2,
+        16
+      ],
+      [
+        3,
+        27
+      ],
+      [
+        3,
+        28
+      ],
+      [
+        19,
+        20
+      ],
+      [
+        19,
+        21
+      ],
+      [
+        19,
+        27
+      ],
+      [
+        20,
+        21
+      ],
+      [
+        27,
+        28
+      ]
+    ],
+    "shadow": [],
+    "bands": [
+      {
+        "plate": 2,
+        "error": "Z band collision on STL_Armaros_LeftWing_supported.stl in band 2"
+      }
+    ],
+    "piece_ids": [
+      0,
+      1,
+      2,
+      3,
+      16,
+      19,
+      20,
+      21,
+      23,
+      27,
+      28
+    ],
+    "plate": 2
+  },
+  {
+    "ok": false,
+    "pairs_checked": 45,
+    "parts": [
+      {
+        "piece": 6,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 8,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 9,
+        "nonfinite": 192,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 12,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 13,
+        "nonfinite": 576,
+        "watertight": true,
+        "in_bounds": true
+      },
+      {
+        "piece": 24,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 25,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      },
+      {
+        "piece": 29,
+        "nonfinite": 0,
+        "watertight": false,
+        "in_bounds": true
+      }
+    ],
+    "spacing": [],
+    "containment": [
+      [
+        6,
+        8
+      ],
+      [
+        6,
+        9
+      ],
+      [
+        6,
+        25
+      ],
+      [
+        8,
+        29
+      ],
+      [
+        9,
+        14
+      ],
+      [
+        9,
+        25
+      ],
+      [
+        9,
+        29
+      ],
+      [
+        11,
+        12
+      ],
+      [
+        11,
+        29
+      ],
+      [
+        12,
+        29
+      ],
+      [
+        13,
+        29
+      ],
+      [
+        14,
+        25
+      ],
+      [
+        14,
+        29
+      ]
+    ],
+    "shadow": [],
+    "bands": [
+      {
+        "plate": 3,
+        "error": "Z band collision on STL_Base_Pose_1_Supported.stl in band 1"
+      }
+    ],
+    "piece_ids": [
+      6,
+      8,
+      9,
+      11,
+      12,
+      13,
+      14,
+      24,
+      25,
+      29
+    ],
+    "plate": 3
+  }
+]

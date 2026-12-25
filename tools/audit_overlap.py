@@ -122,7 +122,14 @@ def main() -> None:
         action="store_true",
         help="Rebuild unconfigured rotations for --verify-chain only",
     )
+    parser.add_argument(
+        "--print-check",
+        action="store_true",
+        help="Preflight all replayed plates through temporary STL export",
+    )
     args = parser.parse_args()
+    if args.print_check and (not args.verify_chain or args.reinsert_pair):
+        parser.error("--print-check requires --verify-chain and excludes --reinsert-pair")
     if args.allow_fine_angles and not args.verify_chain:
         parser.error("--allow-fine-angles requires --verify-chain")
     if args.reinsert_pair and (not args.mesh_step_px or args.reinsert):
@@ -257,6 +264,31 @@ def main() -> None:
                     files, start, cfg, args.footprints_dir, replay, moves
                 )
                 save()
+                if args.print_check:
+                    from plate_packer.mesh_reinsert import apply_moves
+                    from plate_packer.preflight import check_print
+
+                    poses, _ = apply_moves(start, replay, moves)
+                    fulls, origins, rafts = [], [], []
+                    for path in files:
+                        doc = load_doc(args.footprints_dir, file_sha256(path))
+                        full, origin = prepare_mask(doc, cfg.spacing_mm, cfg.working_res_mm)
+                        cut = 0.0
+                        if cfg.support_aware and doc.body_mask is not None:
+                            body, _ = prepare_mask(
+                                doc, cfg.spacing_mm, cfg.working_res_mm, kind="model_body"
+                            )
+                            if not np.array_equal(full, body):
+                                cut = doc.cut_z_mm or 0.0
+                        fulls.append(full)
+                        origins.append(origin)
+                        rafts.append(cut)
+                    report["print_check"] = check_print(
+                        files, poses, cfg, fulls, origins, rafts, cuts
+                    )
+                    save()
+                    if not report["print_check"]["ok"]:
+                        raise SystemExit(f"Print checks failed. See {args.out}")
             if args.reinsert_pair:
                 from plate_packer.mesh_reinsert import apply_moves, reinsert_pair, verify_chain
 
