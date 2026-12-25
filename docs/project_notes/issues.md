@@ -12,6 +12,27 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #25](https://github.com/jaydee829/plate-packer/pull/25) Rotation during pair relocation
+
+Repeated the #24 Tome comparison with `--feedback-steps 360 --joint --joint-rotate`.
+Used the same 30 pieces, four bands, seed 0 and 0.4 mm search grid.
+All four runs retained 11/8/9/2 on 0.1 mm replay. None moved the first
+overflow piece off the last plate. The local `benchmark-band-rotation.json`
+contains all four traces (614 s total).
+
+| First piece | Penalties | Best overlap, translation only (#24) | Best overlap with rotation | Accepted / attempted pair moves | Accepted moves with rotation |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Right wing | Adaptive | 414 | 481 | 11 / 21 | 3 |
+| Right wing | Fixed | 1,788 | 1,831 | 2 / 25 | 1 |
+| Tail | Adaptive | 1,793 | 1,793 | 4 / 30 | 1 |
+| Tail | Fixed | 1,783 | 1,783 | 0 / 28 | 0 |
+
+Overlap counts unweighted pixel intersections summed over pairs and bands.
+All five accepted moves involving rotation turned one piece while translating
+the other. No accepted move turned both. A synthetic two-band case required
+both to turn and passed replay. This single seed gave no evidence for
+enabling rotation by default.
+
 ### 2026-12-21 - [PR #24](https://github.com/jaydee829/plate-packer/pull/24) Simultaneous pair relocation
 
 Repeated the #23 comparison with `--feedback-steps 360 --joint` on the

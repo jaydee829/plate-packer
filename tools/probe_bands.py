@@ -112,6 +112,11 @@ def main() -> None:
         help="Try simultaneous pair shifts on stalls during feedback repair",
     )
     parser.add_argument(
+        "--joint-rotate",
+        action="store_true",
+        help="Include nearby candidate angles in simultaneous pair moves",
+    )
+    parser.add_argument(
         "--feedback-steps",
         type=int,
         default=0,
@@ -124,6 +129,8 @@ def main() -> None:
         help="Per band, use two solid orders, two full orders, then perturb full area",
     )
     args = parser.parse_args()
+    if args.joint_rotate and not args.joint:
+        parser.error("--joint-rotate requires --joint")
     if args.joint and args.feedback_steps <= 0:
         parser.error("--joint requires positive --feedback-steps")
     if not args.config.is_file() or min(args.plates, args.trials) < 1:
@@ -183,6 +190,7 @@ def main() -> None:
                 feedback=enabled,
                 reverse=reverse,
                 joint=args.joint,
+                rotate=args.joint_rotate,
             )
             final, error = _replay(fine, baseline, layout, factor, count)
             if error is not None:
@@ -196,6 +204,7 @@ def main() -> None:
             )
             result[label] = dict(
                 joint=args.joint,
+                rotate=args.joint_rotate,
                 fine_valid=error is None,
                 replay_error=error,
                 sizes=sizes,

@@ -507,6 +507,16 @@ to count mutual collisions once. Require both anchors to change and
 the weighted cost to decrease. One Tome seed reduced the best wing
 overlap but left the plate count unchanged. Evidence is inconclusive.
 
+### Experiment: Nearby rotations during pair relocation (2026-12-21)
+
+Keep [#25](https://github.com/jaydee829/plate-packer/pull/25) opt-in.
+Compare the current angle with the previous and next allowed angle
+around the circle for each piece, giving up to nine angle pairs.
+Recenter each full canvas on the nearest grid cell before searching
+translations within 12 cells per axis. An angle change counts as a pose
+change even if the anchor stays put. Both poses must change and the
+weighted cost must fall. The Tome trial saved no plates.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

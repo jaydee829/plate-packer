@@ -218,3 +218,30 @@ def test_local_cost_matches_direct_pair_counts_for_fused_and_strict_neighbors() 
             if key[0] == 0
         )
         assert costs[row, col] == expected
+
+
+def test_rotating_both_dominoes_can_keep_one_anchor_fixed() -> None:
+    from collections import Counter
+
+    from plate_packer.feedback import _joint_move
+
+    m = [{0.0: np.ones((1, 2), np.uint8), 90.0: np.ones((2, 1), np.uint8)} for _ in range(2)]
+    g = Geometry(m, m, m, np.zeros((2, 2), np.uint8))
+    ps = [Placement(i, 0, 0, 0, 0.0) for i in range(2)]
+    assert _joint_move(g, ps, *ps, 1, Counter(), radius=1) is None
+    pair = _joint_move(g, ps, *ps, 1, Counter(), radius=1, rotate=True)
+    assert pair is not None
+    assert sorted((p.angle, p.col) for p in pair) == [(90.0, 0), (90.0, 1)]
+    validate_layout(g, list(pair), 1)
+    g.border[1, :] = 1
+    assert _joint_move(g, ps, *ps, 1, Counter(), radius=1, rotate=True) is None
+
+
+def test_nearby_angles_wrap_and_recenter_on_full_canvas() -> None:
+    from plate_packer.feedback import _orientations
+
+    horizontal = np.ones((1, 5), np.uint8)
+    m = [{0.0: horizontal, 45.0: horizontal, 90.0: horizontal.T, 345.0: horizontal.T}]
+    g = Geometry(m, m, m, np.zeros((7, 7), np.uint8))
+    poses = _orientations(g, Placement(0, 0, 3, 1, 0.0))
+    assert {(p.angle, p.row, p.col) for p in poses} == {(0.0, 3, 1), (345.0, 1, 3), (45.0, 3, 1)}
