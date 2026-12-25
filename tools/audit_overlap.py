@@ -2,7 +2,8 @@
 
 import argparse
 import json
-from dataclasses import replace
+from dataclasses import asdict, replace
+from itertools import combinations
 from pathlib import Path
 
 import numpy as np
@@ -64,6 +65,58 @@ def _refine(
     return replace(g, fields=fields), unspaced
 
 
+def _handoff_prefix(history: list[int], limit: int) -> list[int]:
+    # The first crossing is a new minimum, so replay_minimum reproduces
+    # precisely this state if it sees only this prefix.
+    for i, loss in enumerate(history):
+        if loss <= limit:
+            return history[: i + 1]
+    raise ValueError(f"Selected trajectory never reached {limit} hits")
+
+
+def _group_audit(
+    files: list[Path],
+    poses: list[Placement],
+    cfg: PackConfig,
+    cache: Path,
+    cuts: np.ndarray,
+    border: np.ndarray,
+) -> dict:
+    from plate_packer.mesh_audit import audit_pairs
+    from plate_packer.mesh_optimize import refine_with_groups
+
+    fulls, origins, bodies, fields, rafts = [], [], [], [], []
+    for path in files:
+        doc = load_doc(cache, file_sha256(path))
+        full, origin = prepare_mask(doc, cfg.spacing_mm, cfg.working_res_mm)
+        body = (
+            prepare_mask(doc, cfg.spacing_mm, cfg.working_res_mm, kind="model_body")[0]
+            if cfg.support_aware
+            else full
+        )
+        field = raster_bands(read_stl_triangles(path), cuts, cfg.working_res_mm, cfg.spacing_mm)
+        if not np.array_equal(field != 0, full):
+            raise ValueError(f"Band and cache geometry disagree for {path}")
+        fulls.append(full)
+        origins.append(origin)
+        bodies.append(body)
+        fields.append(field)
+        rafts.append(0.0 if np.array_equal(full, body) else (doc.cut_z_mm or 0.0))
+    plates = []
+    rows = []
+    for k in sorted({p.plate for p in poses}):
+        start = sorted((p for p in poses if p.plate == k), key=lambda p: p.piece)
+        result = refine_with_groups(
+            files, start, cfg, fulls, origins, rafts, bodies, fields, border
+        )
+        pairs = list(combinations([p.piece for p in start], 2))
+        rows.extend(audit_pairs(files, result.poses, cfg, cache, pairs))
+        plates.append(dict(plate=k + 1, **asdict(result)))
+        print(f"Plate {k + 1} group {result.group}", flush=True)
+    bad = [r for r in rows if r["distance_mm"] is not None and r["distance_mm"] < cfg.spacing_mm]
+    return dict(certified=False, plates=plates, pairs_checked=len(rows), violations=bad)
+
+
 def main() -> None:
     """Diagnose the lowest overlap across completed halving stages."""
     parser = argparse.ArgumentParser(
@@ -79,6 +132,12 @@ def main() -> None:
         help="Joint translation passes on the fine grid, up to 3 mm per axis per pass",
     )
     mesh = parser.add_mutually_exclusive_group()
+    mesh.add_argument(
+        "--group-handoff",
+        type=int,
+        metavar="HITS",
+        help="Refine and retry groups at the first crossing on the best recorded trajectory",
+    )
     mesh.add_argument(
         "--mesh-bounds-only",
         action="store_true",
@@ -128,6 +187,8 @@ def main() -> None:
         help="Preflight all replayed plates through temporary STL export",
     )
     args = parser.parse_args()
+    if args.group_handoff is not None and (args.group_handoff < 1 or args.displace_rounds):
+        parser.error("--group-handoff requires positive hits and excludes displacement")
     if args.print_check and (not args.verify_chain or args.reinsert_pair):
         parser.error("--print-check requires --verify-chain and excludes --reinsert-pair")
     if args.allow_fine_angles and not args.verify_chain:
@@ -172,6 +233,10 @@ def main() -> None:
         key=lambda t: min(t["overlap"]),
     )
     history = trial["overlap"]
+    if args.group_handoff is not None:
+        if cfg.spacing_mm <= 0 or cfg.z_bands < 2:
+            parser.error("--group-handoff requires positive spacing and multiple bands")
+        history = _handoff_prefix(history, args.group_handoff)
     step = history.index(min(history))
     print("Replaying through", step, "target", history[step])
     fine, coarse, factor = _prepare(
@@ -200,6 +265,14 @@ def main() -> None:
 
     save()
     print("Matched", step + 1, "scores. Fine total", sum(r["fine"] for r in pairs))
+    if args.group_handoff is not None:
+        border = fine.border
+        del coarse, fine
+        report["handoff_hits"] = args.group_handoff
+        report["mesh_groups"] = _group_audit(files, scaled, cfg, args.footprints_dir, cuts, border)
+        save()
+        print("Surface violations", len(report["mesh_groups"]["violations"]))
+        return
     radius = round(3 / cfg.working_res_mm)
     if args.displace_rounds or args.mesh_audit or args.mesh_bounds_only or args.mesh_step_px:
         from plate_packer.displacement import displace
