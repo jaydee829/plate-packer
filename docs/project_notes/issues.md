@@ -12,6 +12,50 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Tome handoff benchmark](https://github.com/jaydee829/plate-packer/tree/experiment/tome-handoff)
+
+No direct handoff to the #39 joint solver reached 136/136 pairs clear.
+The [measurements](tome-handoff-results.csv), [poses](tome-handoff-poses.csv)
+and [failed gaps](tome-handoff-gaps.csv) cover all 30 pieces in every run.
+Plate numbers start at one and piece IDs at zero. Rows and columns are
+0.1 mm anchors. A zero gap denotes surface contact or intersection.
+
+| Threshold | Sweep | Coarse hits | Fine hits | Pairs clear | Contacts | Raster seconds | Mesh and audit seconds |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4,000 | 11 | 3,667 | 40,529 | 111 | 22 | 37.8 | 410.2 |
+| 2,000 | 29 | 1,981 | 19,642 | 116 | 8 | 84.3 | 361.2 |
+| 1,500 | 41 | 1,475 | 14,290 | 116 | 2 | 107.2 | 355.6 |
+| 1,300 | 116 | 1,299 | 11,620 | 118 | 2 | 246.3 | 320.2 |
+| 1,200 | 156 | 1,200 | 10,497 | 117 | 2 | 331.5 | 345.6 |
+| 1,199 | 157 | 1,199 | 10,523 | 117 | 3 | 334.6 | 395.1 |
+
+Replayed the winning #28 order on 93d875b with seed 0, four bands,
+0.5 mm spacing, support awareness and three fixed plates (9/11/10).
+All scores from initialization through sweep 157 matched. Selected the
+first score at or below each threshold. Both overlap counts are before
+handoff, summed over pairs and bands on 0.4 and 0.1 mm grids respectively.
+
+To repeat the mesh stage, group the saved starting poses by sweep and
+plate in piece order. Use the job's full masks, origins and accepted
+raft cuts with mesh_optimize.refine_plate once per group and python-fcl
+0.7.0.11. Each call allows 28 iterations, ±3 mm per axis and ±5°.
+Rebuild finite surfaces from the rounded poses and audit all 136 pairs
+with raft fusion and the 0.5 mm target. All build bounds passed.
+No moves from #38 were used. No export or containment test was needed
+because every run failed spacing.
+
+One run per threshold. Raster times exclude 100.7 s shared preparation,
+order selection and checkpoint logging. Mesh wall times include parallel
+plate processing and final audit. Replay overlapped the first trial and
+part of the second. These timings are indicative, not isolated speed tests.
+
+Sweep 41 merits a wider search alongside 116. It eliminated all but two
+contacts 139 s earlier in raster time. At 116, plate 2 accounts for both
+contacts (0–3 and 3–27) and 11 of 18 failed gaps. At 157, piece 19 still
+needs 16.33° to match the #38 reference. The original solution involved
+separate mesh translations, reinsertion and fine adjustments beyond a
+single local solve. No production threshold was changed.
+
 ### 2026-12-25 - [#39](https://github.com/jaydee829/plate-packer/pull/39) Tome containment follow-up
 
 Screened 10, 15 and 13 flagged pairs on plates 1–3 in both directions.
