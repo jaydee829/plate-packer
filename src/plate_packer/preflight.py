@@ -116,6 +116,8 @@ def check_print(
     origins: list[tuple[float, float]],
     raft_cuts: list[float],
     cuts: np.ndarray,
+    *,
+    border: np.ndarray | None = None,
 ) -> dict:
     """Audit the exact merged output without publishing any candidate files."""
     n = len(files)
@@ -143,6 +145,10 @@ def check_print(
             or p.col + mask.shape[1] > shape[1]
         ):
             raise ValueError("Footprint outside plate")
+        if border is not None and np.any(
+            border[p.row : p.row + len(mask), p.col : p.col + mask.shape[1]] & mask
+        ):
+            raise ValueError("Footprint intersects plate margin")
         masks.append(mask)
         transforms.append(
             placement_transform(origins[p.piece], aff, p.row, p.col, res, cfg.plate_mm)

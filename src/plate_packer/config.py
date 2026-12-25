@@ -31,7 +31,7 @@ class PackConfig:
     nest_alpha: float = 0.5  # anchor-score blend: (1-a)*contact + a*nesting (ADR-015 raft fusion)
     consolidate: bool = True  # beam-aware last-plate consolidation post-pass (ADR-017)
     ejection_trials: int = 0  # Each retry adds fine packing work outside the search budget.
-    z_bands: int = 1
+    z_bands: int = 4
     restarts: int = 0  # epoch restarts on search stall; 0 = single-basin ILS (ADR-018)
     straggler_moves: bool = True  # straggler-promote perturbation operator (ADR-018)
     ordering: str = "difficulty"

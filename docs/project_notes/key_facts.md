@@ -95,7 +95,7 @@ This file tracks important project configuration, constants, and environment det
   realized-coarse candidates.
 
 ## Search Diversity: Epoch Restarts (v1.6, 2026-08-09, ADR-018)
-- `packing.z_bands` (2026-12-20, default 1, max 16) enables job-wide Z bands
+- `packing.z_bands` (2026-12-20, default 4, max 16) enables job-wide Z bands
   above 1. Uses existing spacing in XY and Z. No footprint cache migration.
 - `packing.ejection_trials` (2026-12-19, default 0) limits alternative residents
   per failed consolidation round. Each retry displaces one piece (ADR-019).
@@ -144,3 +144,6 @@ Instead, store:
 
 - ✅ The **name/location** of a secret and how to obtain it
 - ✅ Non-secret config: ports, hostnames, public URLs, project IDs
+
+- Default hybrid packing uses python-fcl 0.7.0.11. See ADR-024 and README
+  for the handoff, fallback and explicit local refinement modes.

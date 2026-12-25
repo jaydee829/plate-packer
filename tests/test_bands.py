@@ -73,7 +73,7 @@ def test_strict_neighbor_never_inherits_raft_fusion() -> None:
 
 @pytest.mark.parametrize("bad", ["true", "0", "-1", "17", "2.5"])
 def test_band_count_is_bounded(tmp_path: Path, bad: str) -> None:
-    assert PackConfig().z_bands == 1
+    assert PackConfig().z_bands == 4
     cfg = tmp_path / "config.toml"
     cfg.write_text(f"[packing]\nz_bands={bad}\n")
     with pytest.raises(ValueError, match="z_bands"):

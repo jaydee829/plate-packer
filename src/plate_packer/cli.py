@@ -5,6 +5,7 @@ import importlib
 import math
 from dataclasses import replace
 from pathlib import Path
+from time import monotonic
 
 import numpy as np
 import typer
@@ -181,6 +182,9 @@ def pack_command(
         "--from-file",
         help="read newline-separated input paths from a file "
         "(# comments and blank lines ignored); unioned with PATHS",
+    ),
+    hybrid: bool = typer.Option(
+        True, "--hybrid/--no-hybrid", help="Try halving and mesh refinement after raster packing."
     ),
     mesh_refine: bool = typer.Option(
         False,
@@ -379,6 +383,16 @@ def pack_command(
     seed_val = cfg.seed if seed is None else seed
     improve_line = None
     consolidation_line = None
+    use_hybrid = (
+        hybrid
+        and not (mesh_refine or mesh_iterative or no_verify)
+        and cfg.consolidate
+        and cfg.z_bands > 1
+        and cfg.spacing_mm > 0
+        and budget_s > 0
+        and len(masks) >= 2
+    )
+    deadline = monotonic() + budget_s
     if budget_s > 0:
         try:
             res_improve = improve(
@@ -386,7 +400,7 @@ def pack_command(
                 plate_shape,
                 plate_mask=plate_mask,
                 choose=choose,
-                budget_s=budget_s,
+                budget_s=budget_s / 2 if use_hybrid else budget_s,
                 min_improvement=cfg.min_improvement,
                 patience=cfg.patience,
                 seed=seed_val,
@@ -522,6 +536,26 @@ def pack_command(
             typer.echo(f"Mesh refinement retained the original layout. Candidate checks: {checks}")
         else:
             typer.echo(f"Mesh refinement saved one plate. Checked {checks['pairs_checked']} pairs.")
+    hybrid_line = None
+    if use_hybrid and max(p.plate for p in placements) > 0:
+        from plate_packer.hybrid import consolidate_hybrid
+
+        assert cuts is not None and band_fields is not None
+        typer.echo("Hybrid search starting")
+        placements, hybrid_line = consolidate_hybrid(
+            piece_files,
+            placements,
+            replace(cfg, seed=seed_val),
+            full_masks,
+            origins,
+            raft_cuts,
+            cuts,
+            masks,
+            band_fields,
+            plate_mask,
+            deadline,
+        )
+        typer.echo(hybrid_line)
     # Stage 4: exact transforms + export. When support-aware, the placement
     # anchor (row, col) lives in the FULL-shadow frame (rotate_pair's shared
     # canvas), so the transform is derived from the full mask, not the body
@@ -566,6 +600,8 @@ def pack_command(
         lines.append(improve_line)
     if consolidation_line:
         lines.append(consolidation_line)
+    if hybrid_line:
+        lines.append(hybrid_line)
     report = "\n".join(lines)
     (Path(out_dir) / "report.txt").write_text(report + "\n", encoding="utf-8")
 

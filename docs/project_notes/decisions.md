@@ -616,3 +616,14 @@ a fully clear retry may replace it. ADR-021 preflight still applies.
 - ADRs are lightweight and historical — keep all of them.
 - Find decisions about a topic with
   `Grep(pattern="^### ADR-", path="docs/project_notes/decisions.md")` or a keyword search.
+
+## ADR-024 — Default to four bands and guarded mesh refinement (2026-12-25)
+
+Keep the raster result as a fallback. Spend at most half the coarse budget
+on the initial improvement search and use remaining wall time for a fixed
+target of one fewer plate. Hand the first live crossing of 1,500 coarse
+cells at 0.4 mm to the iterative solver with automatic group selection.
+This may choose a different order than replaying the best completed trial.
+Only temporary exports passing mesh, margin, containment, shadow and band
+checks can replace the original. Keep spacing and raft policies unchanged.
+Pin the native backend in the runtime environment so CI exercises this path.

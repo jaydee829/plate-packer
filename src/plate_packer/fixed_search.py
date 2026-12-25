@@ -4,6 +4,7 @@ from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
 from random import Random
+from time import monotonic
 
 import numpy as np
 
@@ -155,6 +156,7 @@ class Trial:
     layout: list[Placement] | None
     history: list[int]
     error: str | None = None
+    proposal: list[Placement] | None = None
 
 
 def halving(
@@ -166,17 +168,29 @@ def halving(
     seed: int,
     report: Callable[[int, Trial], None] | None = None,
     verify: Callable[[list[Placement]], None] | None = None,
+    *,
+    handoff: int | None = None,
+    deadline: float | None = None,
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Double cumulative rounds while retaining the better half, rounded up.
 
     Each generator preserves the current layout, penalties and RNG. Rank by
     minimum observed overlap, then by current overlap, then original index.
-    Rejected layouts are logged and excluded from promotion. With n starts
-    the maximum budget is initial times the next power of two at least n.
+    Rejected layouts are logged and excluded from promotion.
+    With handoff set, stop at the first crossing and return only a proposal.
+    For n starts the maximum budget is initial times the next power of two at least n.
     """
     if initial < 1 or not orders:
         raise ValueError("need orders and a positive initial sweep budget")
-    paths = [_trajectory(g, o, plates, count, seed) for o in orders]
+    observed: list[Placement] = []
+
+    def capture(ps: list[Placement]) -> None:
+        observed[:] = ps
+
+    paths = [
+        _trajectory(g, o, plates, count, seed, capture if handoff is not None else None)
+        for o in orders
+    ]
     histories: list[list[int]] = [[] for _ in orders]
     active = list(range(len(orders)))
     budget = initial
@@ -188,8 +202,19 @@ def halving(
             layout = None
             try:
                 while len(history) <= budget:
+                    if deadline is not None and monotonic() >= deadline:
+                        return
                     layout, loss = next(paths[i])
                     history.append(loss)
+                    if handoff is not None and loss <= handoff:
+                        # Even a coarse zero needs independent fine and mesh validation.
+                        rows.append(
+                            Trial(
+                                orders[i], None, history.copy(), proposal=layout or observed.copy()
+                            )
+                        )
+                        yield budget, rows
+                        return
                     if layout is not None:
                         if verify is not None:
                             verify(layout)
