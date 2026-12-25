@@ -187,6 +187,11 @@ def pack_command(
         "--mesh-refine",
         help="Try one fewer plate with python-fcl and preflight before export.",
     ),
+    mesh_iterative: bool = typer.Option(
+        False,
+        "--mesh-iterative",
+        help="Try one fewer plate with coarse-to-fine mesh refinement and preflight.",
+    ),
     no_verify: bool = typer.Option(False, "--no-verify", help="skip shadow and Z band checks"),
     force: bool = typer.Option(False, help="regenerate footprint docs even if current"),
     budget: float = typer.Option(
@@ -203,7 +208,7 @@ def pack_command(
 ):
     """Pack STL/OBJ files onto build plates and export one merged STL per plate."""
     cfg = load_config(config)
-    if mesh_refine:
+    if mesh_refine or mesh_iterative:
         if no_verify or cfg.z_bands < 2 or cfg.spacing_mm <= 0:
             raise typer.BadParameter(
                 "Mesh refinement requires verification, positive spacing and z_bands >= 2"
@@ -492,7 +497,7 @@ def pack_command(
     if consolidation_line:
         typer.echo(consolidation_line)
 
-    if mesh_refine:
+    if mesh_refine or mesh_iterative:
         from plate_packer.mesh_optimize import consolidate_mesh
 
         assert cuts is not None and band_fields is not None
@@ -509,6 +514,7 @@ def pack_command(
                 masks,
                 band_fields,
                 plate_mask,
+                iterative=mesh_iterative,
             )
         except (ValueError, RuntimeError) as exc:
             raise typer.BadParameter(f"Mesh preflight stopped export: {exc}") from exc

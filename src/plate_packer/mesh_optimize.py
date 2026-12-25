@@ -2,6 +2,7 @@
 
 from collections import Counter
 from dataclasses import dataclass, replace
+from functools import cache
 from itertools import combinations, product
 from math import ceil, cos, radians, sin
 from pathlib import Path
@@ -16,7 +17,7 @@ from plate_packer.angles import angle_candidates
 from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
 from plate_packer.export import placement_transform
-from plate_packer.feedback import _move
+from plate_packer.feedback import _move, conflicts
 from plate_packer.mesh_audit import _manager, _near, _surface
 from plate_packer.packer import Placement, rotate_bands, rotate_mask, rotate_pair
 from plate_packer.preflight import check_print
@@ -79,14 +80,19 @@ class _Pair:
     a: CollisionManager
     b: CollisionManager
 
+    first: str = "a"
+    second: str = "b"
+    contact: bool = False
+
     def plane(self, bodies: list[_Body], x: np.ndarray) -> tuple[np.ndarray, float] | None:
         i, j = self.i, self.j
         ca, cb = bodies[i].center, bodies[j].center
         t = transform(ca, x[i])
-        self.b.set_transform("b", transform(cb, x[j]))
-        self.a.set_transform("a", t)
+        self.b.set_transform(self.second, transform(cb, x[j]))
+        self.a.set_transform(self.first, t)
         offset = np.zeros(3)
-        if self.a.in_collision_other(self.b):
+        self.contact = self.a.in_collision_other(self.b)
+        if self.contact:
             # At an intersection the closest points coincide. Probe a separated
             # pose, then transfer the witness back to the original frame.
             v = ca - cb
@@ -106,7 +112,7 @@ class _Pair:
                 offset[:2] = shift
                 u = t.copy()
                 u[:3, 3] += offset
-                self.a.set_transform("a", u)
+                self.a.set_transform(self.first, u)
                 if not self.a.in_collision_other(self.b):
                     break
             else:
@@ -114,7 +120,7 @@ class _Pair:
         d, w = self.a.min_distance_other(self.b, return_data=True)
         if not np.isfinite(d) or d <= 1e-6:
             return None
-        p, q = w.point("a"), w.point("b")
+        p, q = w.point(self.first), w.point(self.second)
         n = (p - q) / d
         if not np.isclose(np.linalg.norm(n), 1.0, atol=1e-4):
             return None
@@ -131,15 +137,20 @@ def _step(
     x: np.ndarray,
     history: list[list[tuple[np.ndarray, float]]],
     step: int,
+    *,
+    scale: tuple[float, float] | None = None,
+    separate: bool = False,
 ) -> np.ndarray | None:
     # Variables are absolute poses, worst spacing deficit and absolute changes.
+    buffer = (1.5 if scale else 0.55) * cfg.working_res_mm
     n = x.size
     rows = []
     rhs = []
     for planes in history:
         for grad, d in planes:
             rows.append(np.r_[-grad, -1.0, np.zeros(n)])
-            rhs.append(d - cfg.spacing_mm - 0.55 * cfg.working_res_mm)
+            rhs.append(d - cfg.spacing_mm - buffer)
+    n_planes = len(rows)
     for h, body in enumerate(bodies):
         t = transform(body.center, x[h])
         points = body.hull @ t[:2, :2].T + t[:2, 3]
@@ -162,6 +173,10 @@ def _step(
             rhs.append(sign * x.ravel()[k])
     trust = np.tile([0.7, 0.7, 1.3] if step < 10 else [0.3, 0.3, 0.55], len(bodies))
     limits = np.tile([3.0, 3.0, 5.0], len(bodies))
+    if scale is not None:
+        mm, deg = scale
+        trust = np.tile([mm, mm, deg], len(bodies))
+        limits = np.tile([9.0, 9.0, 20.0], len(bodies))
     bounds = list(
         zip(
             np.maximum(-limits, x.ravel() - trust),
@@ -169,11 +184,27 @@ def _step(
             strict=True,
         )
     )
+    cost = np.r_[np.zeros(n), 1.0, np.tile([0.001, 0.001, 0.0004], len(bodies))]
+    matrix = np.array(rows)
+    if separate:
+        # A stubborn pair can otherwise consume the entire shared allowance,
+        # leaving many unrelated gaps just short of the target.
+        groups: dict[tuple[int, ...], int] = {}
+        assignments = []
+        for row in matrix[:n_planes]:
+            key = tuple(np.flatnonzero(row[:n].reshape(-1, 3).any(axis=1)).tolist())
+            assignments.append(groups.setdefault(key, len(groups)))
+        cost[n] = 0.0
+        matrix[:n_planes, n] = 0.0
+        slack = np.zeros((len(rows), len(groups)))
+        slack[np.arange(n_planes), assignments] = -1.0
+        matrix = np.column_stack((matrix, slack))
+        cost = np.r_[cost, np.ones(len(groups))]
     result = linprog(
-        np.r_[np.zeros(n), 1.0, np.tile([0.001, 0.001, 0.0004], len(bodies))],
-        A_ub=np.array(rows),
+        cost,
+        A_ub=matrix,
         b_ub=np.array(rhs),
-        bounds=bounds + [(0, None)] * (n + 1),
+        bounds=bounds + [(0, None)] * (len(cost) - n),
     )
     return result.x[:n].reshape(x.shape) if result.success else None
 
@@ -225,6 +256,8 @@ def refine_plate(
     fulls: list[np.ndarray],
     origins: list[tuple[float, float]],
     rafts: list[float],
+    *,
+    iterative: bool = False,
 ) -> list[Placement]:
     """Propose local grid poses for one plate. Always preflight before accepting."""
     if len({p.plate for p in poses}) != 1:
@@ -233,8 +266,21 @@ def refine_plate(
         _body(files[p.piece], p, cfg, fulls[p.piece], origins[p.piece], rafts[p.piece])
         for p in poses
     ]
-    x = _search(bodies, cfg)
+    if iterative:
+        return _iterative(bodies, poses, cfg, fulls, origins)
+    return _snap(bodies, poses, cfg, fulls, origins, _search(bodies, cfg))[0]
+
+
+def _snap(
+    bodies: list[_Body],
+    poses: list[Placement],
+    cfg: PackConfig,
+    fulls: list[np.ndarray],
+    origins: list[tuple[float, float]],
+    x: np.ndarray,
+) -> tuple[list[Placement], np.ndarray]:
     snapped = []
+    actual = []
     res = cfg.working_res_mm
     margin = ceil(cfg.edge_margin_mm / res)
     for p, body, delta in zip(poses, bodies, x, strict=True):
@@ -246,10 +292,85 @@ def refine_plate(
         zero = placement_transform(origins[i], aff, 0, 0, res, cfg.plate_mm)
         upper = np.rint(np.array(cfg.plate_mm) / res) - margin - f.shape[::-1]
         if (upper < margin).any():
-            return poses
+            return poses, np.zeros_like(x)
         col, row = np.clip(np.rint((target[:2, 3] - zero[:2, 3]) / res), margin, upper)
         snapped.append(replace(p, angle=angle, row=int(row), col=int(col), contact=0.0))
-    return snapped
+        # Translation in the continuous frame must include the crop and grid correction.
+        correction = zero[:2, 3] + np.array([col, row]) * res - target[:2, 3]
+        actual.append([*(delta[:2] + correction), round(float(delta[2]), 2)])
+    return snapped, np.array(actual)
+
+
+def _iterative(
+    bodies: list[_Body],
+    poses: list[Placement],
+    cfg: PackConfig,
+    fulls: list[np.ndarray],
+    origins: list[tuple[float, float]],
+) -> list[Placement]:
+    # Wider rotations can bring faces outside the local 9 mm window into contact.
+    # Share complete trees by piece and raft policy across all pairs and levels.
+    @cache
+    def manager(i: int, fused: bool) -> CollisionManager:
+        return _manager(bodies[i].triangles(fused), str(i))
+
+    pairs = {}
+    best = poses
+    incumbent = np.zeros((len(bodies), 3))
+    rank = (np.inf, np.inf, np.inf)
+    for level, (mm, deg, rounds) in enumerate(
+        ((1.6, 3.0, 12), (0.65, 1.0, 10), (0.25, 0.3, 8), (0.1, 0.08, 6))
+    ):
+        history = []
+        x = incumbent
+        candidate = best
+        for step in range(rounds + 1):
+            boxes = []
+            for body, delta in zip(bodies, x, strict=True):
+                t = transform(body.center, delta)
+                points = body.hull @ t[:2, :2].T + t[:2, 3]
+                boxes.append((points.min(0), points.max(0)))
+            planes = []
+            contacts = failed = 0
+            deficit = 0.0
+            for i, j in combinations(range(len(bodies)), 2):
+                lo, hi = boxes[i]
+                low, high = boxes[j]
+                if (
+                    np.maximum(lo - high, low - hi) > cfg.spacing_mm + 2 * mm + cfg.working_res_mm
+                ).any():
+                    continue
+                if (i, j) not in pairs:
+                    fused = bool(bodies[i].cut and bodies[j].cut)
+                    pairs[i, j] = _Pair(i, j, manager(i, fused), manager(j, fused), str(i), str(j))
+                pair = pairs[i, j]
+                plane = pair.plane(bodies, x)
+                if plane is None:
+                    return best
+                grad, gap = plane
+                if pair.contact:
+                    contacts += 1
+                    gap = min(0.0, gap)
+                failed += int(gap < cfg.spacing_mm)
+                deficit += max(0.0, cfg.spacing_mm - gap)
+                if gap < cfg.spacing_mm + 2 * mm + 1:
+                    planes.append((grad, float(gap - grad @ x.ravel())))
+            score = (contacts, failed, deficit)
+            if score < rank:
+                rank, incumbent, best = score, x, candidate
+            if not failed:
+                return candidate
+            if step == rounds:
+                break
+            history.append(planes)
+            y = _step(bodies, cfg, x, history[-4:], step, scale=(mm, deg), separate=level > 0)
+            if y is None:
+                break
+            proposal, actual = _snap(bodies, poses, cfg, fulls, origins, y)
+            if proposal == candidate:
+                break
+            candidate, x = proposal, actual
+    return best
 
 
 def consolidate_mesh(
@@ -263,6 +384,8 @@ def consolidate_mesh(
     bodies: list[np.ndarray],
     fields: list[np.ndarray],
     border: np.ndarray,
+    *,
+    iterative: bool = False,
 ) -> tuple[list[Placement], dict]:
     """Attempt one fewer plate, returning only a preflighted layout or raising."""
     last = max(p.plate for p in baseline)
@@ -305,7 +428,9 @@ def consolidate_mesh(
             for k in range(last):
                 group = sorted((p for p in placed if p.plate == k), key=lambda p: p.piece)
                 if k in targets:
-                    group = refine_plate(files, group, cfg, fulls, origins, rafts)
+                    group = refine_plate(
+                        files, group, cfg, fulls, origins, rafts, iterative=iterative
+                    )
                 candidate.extend(group)
             candidate.sort(key=lambda p: p.piece)
             report = check_print(files, candidate, cfg, fulls, origins, rafts, cuts)
@@ -315,3 +440,51 @@ def consolidate_mesh(
     if not original["ok"]:
         raise ValueError(f"Original layout failed print checks: {original}")
     return baseline, report
+
+
+def reseed_group(
+    g: Geometry, poses: list[Placement], group: list[int], count: int
+) -> list[Placement]:
+    """Propose a new start for iterative refinement on one stalled plate.
+
+    Try each prepared orientation of the first member in both leading orders.
+    Other members retain their angles. The result may still overlap and must
+    be mesh-refined and checked before acceptance.
+    """
+    starts = {p.piece: p for p in poses}
+    if (
+        len(starts) != len(poses)
+        or len({p.plate for p in poses}) != 1
+        or len(group) < 2
+        or len(group) != len(set(group))
+        or not set(group) <= starts.keys()
+    ):
+        raise ValueError("Expected one plate and at least two distinct resident IDs")
+    pivot, second, *others = group
+    residents = [replace(p, plate=0) for p in poses if p.piece not in group]
+    best = poses
+    minimum = float("inf")
+    for angle in g.full[pivot]:
+        full, bodies = g.full.copy(), g.bodies.copy()
+        for i in group:
+            a = angle if i == pivot else starts[i].angle
+            full[i], bodies[i] = {a: full[i][a]}, {a: bodies[i][a]}
+        branch = Geometry(bodies, full, g.fields, g.border)
+        for order in (group, [second, pivot, *others]):
+            fixed = residents.copy()
+            # Reseat earlier choices once with the final neighbor present.
+            for i in [*order, *order[:-1]]:
+                fixed = [p for p in fixed if p.piece != i]
+                chosen = _move(
+                    branch, fixed, starts[i], 1, count, Counter(), Random(0), True, construct=True
+                )
+                if chosen is None:
+                    break
+                fixed.append(chosen)
+            else:
+                loss = sum(conflicts(g, fixed, count).values())
+                if loss < minimum:
+                    minimum = loss
+                    placed = {p.piece: p for p in fixed}
+                    best = [replace(placed[p.piece], plate=p.plate) for p in poses]
+    return best
