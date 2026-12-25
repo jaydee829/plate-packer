@@ -196,6 +196,11 @@ def test_mesh_witness_agrees_with_millimeter_gap(tmp_path: Path, native: bool) -
     resident = Placement(0, 0, 7, 13, 0)
     close = Placement(1, 0, 7, 25, 0)
     far = Placement(1, 0, 7, 29, 0)
+    from plate_packer.mesh_reinsert import _vertices
+
+    points = _vertices(path, Placement(1, 0, 0, 0, 0), cfg, tmp_path, True)
+    xy = np.rint(points[:, :2] / cfg.working_res_mm)
+    assert (xy >= 0).all() and (xy < mask.shape[::-1]).all()
     costs = screen([path, path], [resident, close], cfg, tmp_path, g, 1, [5.5])
     assert costs[0, 0.0][7, 25] > 0
     assert costs[0, 0.0][7, 29] == 0

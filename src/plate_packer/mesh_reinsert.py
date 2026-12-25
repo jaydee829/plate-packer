@@ -238,20 +238,23 @@ def verify_chain(
 ) -> dict:
     """Apply proposed absolute grid anchors and audit every pair on the affected plates."""
     poses = {p.piece: p for p in layout}
-    if len(poses) != len(layout) or set(poses) != set(range(len(files))) or not moves:
+    if (
+        len(poses) != len(layout)
+        or set(poses) != set(range(len(files)))
+        or not isinstance(moves, list)
+        or not moves
+    ):
         raise ValueError("Expected a complete layout and nonempty move list")
     changed = set()
     for move in moves:
-        if set(move) != {"piece", "row", "col", "angle"}:
+        if not isinstance(move, dict) or set(move) != {"piece", "row", "col", "angle"}:
             raise ValueError("Expected piece, row, col and angle")
         i, y, x, a = (move[k] for k in ("piece", "row", "col", "angle"))
-        if (
-            not all(isinstance(n, int) for n in (i, y, x))
-            or i not in poses
-            or i in changed
-            or a not in g.full[i]
-        ):
-            raise ValueError("Invalid piece, repeat, coordinates or angle")
+        if not all(isinstance(n, int) for n in (i, y, x)) or i not in poses or i in changed:
+            raise ValueError("Invalid piece, repeated piece or invalid coordinates")
+        # Candidate angles are already rounded to six decimals by angle_candidates.
+        if not isinstance(a, (float, int)) or a not in g.full[i]:
+            raise ValueError(f"Expected a configured angle for piece {i}, got {a}")
         full = g.full[i][a]
         h, w = full.shape
         region = g.border[y : y + h, x : x + w]

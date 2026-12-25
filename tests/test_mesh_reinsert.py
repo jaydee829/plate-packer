@@ -67,3 +67,36 @@ def test_weak_screen_batches_without_losing_anchors(
         [], ps, PackConfig(spacing_mm=0.5), tmp_path, 0, 1, {(0, 0.0): np.zeros((65, 65))}
     )
     assert row["checked"] == len(set(row["seats"])) == 65 * 65
+
+
+def test_spacing_witnesses_imply_subgap_distances() -> None:
+    rng = np.random.default_rng(34)
+    for res, gap in [(0.1, 0.5), (0.05, 0.25), (0.1, 1.0), (0.2, 0.5)]:
+        hits = 0
+        for _ in range(50):
+            fixed = rng.uniform([0, 0, 0], [12 * res, 11 * res, gap / 2], (3, 3))
+            moving = rng.uniform([0, 0, 0], [4 * res, 3 * res, gap / 2], (2, 3))
+            a = _points(fixed, (12, 13), res, 0, gap / 2)
+            b = _points(moving, (4, 5), res, 0, gap / 2)
+            y, x = np.nonzero(_scores(a, b, res, gap))
+            shifts = np.column_stack([x, y, np.zeros_like(x)]) * res
+            delta = moving[None, :, None, :] + shifts[:, None, None, :] - fixed
+            assert np.all(np.linalg.norm(delta, axis=-1).min(axis=(1, 2)) < gap)
+            hits += len(shifts)
+        assert hits > 0
+
+
+def test_chain_requires_exact_configured_rotation(tmp_path: Path) -> None:
+    from plate_packer.config import PackConfig
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_reinsert import verify_chain
+    from plate_packer.packer import Placement
+
+    masks = [{49.023352: np.ones((1, 1), np.uint8)}]
+    g = Geometry(masks, masks, masks, np.zeros((2, 2), np.uint8))
+    ps = [Placement(0, 0, 0, 0, 49.023352)]
+    moves = [dict(piece=0, row=1, col=1, angle=49.023352)]
+    verify_chain([tmp_path], ps, PackConfig(), tmp_path, g, moves)
+    moves[0]["angle"] = 49.02335
+    with pytest.raises(ValueError, match="configured angle"):
+        verify_chain([tmp_path], ps, PackConfig(), tmp_path, g, moves)
