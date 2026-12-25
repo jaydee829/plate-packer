@@ -1,10 +1,14 @@
 """Regression checks for diagnosing rejected fixed-plate states."""
 
+import json
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
+from plate_packer import mesh_audit
+from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
 from plate_packer.feedback import conflicts
 from plate_packer.fixed_search import replay_minimum
@@ -49,39 +53,25 @@ def test_local_clearance_checks_border_and_ignores_unrelated_collisions() -> Non
     assert local_clearance(g, ps, 1, 1) == dict.fromkeys(range(4))
 
 
-def test_finer_bands_and_unpadded_diagnostic_use_same_canvas(
+@pytest.fixture
+def audit_job(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    import json
-    import sys
+) -> tuple[dict, list[str], Path, Path]:
     from runpy import run_path
 
     import trimesh
 
-    from plate_packer.config import PackConfig
     from plate_packer.footprint import extract_footprint
     from plate_packer.footprint_io import file_sha256, save_doc
 
     tools = Path(__file__).resolve().parents[1] / "tools"
     monkeypatch.syspath_prepend(str(tools))
     audit = run_path(str(tools / "audit_overlap.py"))
-    cfg = PackConfig(z_bands=4, plate_mm=(10.0, 10.0), spacing_mm=0.5)
     path = tmp_path / "box.stl"
     mesh = trimesh.creation.box(extents=(2.0, 1.0, 8.0))
     mesh.apply_translation([0, 0, 4])
     mesh.export(path)
     save_doc(tmp_path, file_sha256(path), *extract_footprint(mesh, 0.05))
-    fine, _, _ = audit["_prepare"]([path], cfg, tmp_path, np.array([2.0, 4.0, 6.0]), 0.5)
-    ps = [Placement(0, 0, 0, 0, 90.0)]
-    refined, raw = audit["_refine"]([path], cfg, fine, ps, tmp_path)
-    padded = refined.fields[0][90.0]
-    unpadded = raw.fields[0][90.0]
-    assert padded.shape == unpadded.shape
-    assert int(unpadded.max()) == 65535
-    assert not (unpadded & ~padded).any()
-    assert np.count_nonzero(unpadded) < np.count_nonzero(padded)
-    np.testing.assert_allclose(np.argwhere(padded).mean(axis=0), np.argwhere(unpadded).mean(axis=0))
-
     # A real trace must reject a grid change even for a short score history.
     from plate_packer.fixed_search import search
 
@@ -110,23 +100,47 @@ def test_finer_bands_and_unpadded_diagnostic_use_same_canvas(
         halving=[dict(order=[0, 1], overlap=history)],
     )
     trace.write_text(json.dumps(data))
-    monkeypatch.setattr(
-        sys,
-        "argv",
-        [
-            "audit",
-            "--config",
-            str(cfg_path),
-            "--layout",
-            str(layout),
-            "--trace",
-            str(trace),
-            "--footprints-dir",
-            str(tmp_path),
-            "--out",
-            str(report),
-        ],
-    )
+    argv = [
+        "audit",
+        "--config",
+        str(cfg_path),
+        "--layout",
+        str(layout),
+        "--trace",
+        str(trace),
+        "--footprints-dir",
+        str(tmp_path),
+        "--out",
+        str(report),
+    ]
+    return audit, argv, report, trace
+
+
+def test_finer_bands_and_unpadded_diagnostic_use_same_canvas(
+    audit_job: tuple[dict, list[str], Path, Path], tmp_path: Path
+) -> None:
+    audit, _, _, _ = audit_job
+    path = tmp_path / "box.stl"
+    cfg = PackConfig(z_bands=4, plate_mm=(10.0, 10.0), spacing_mm=0.5)
+    fine, _, _ = audit["_prepare"]([path], cfg, tmp_path, np.array([2.0, 4.0, 6.0]), 0.5)
+    ps = [Placement(0, 0, 0, 0, 90.0)]
+    refined, raw = audit["_refine"]([path], cfg, fine, ps, tmp_path)
+    padded = refined.fields[0][90.0]
+    unpadded = raw.fields[0][90.0]
+    assert padded.shape == unpadded.shape
+    assert int(unpadded.max()) == 65535
+    assert not (unpadded & ~padded).any()
+    assert np.count_nonzero(unpadded) < np.count_nonzero(padded)
+    np.testing.assert_allclose(np.argwhere(padded).mean(axis=0), np.argwhere(unpadded).mean(axis=0))
+
+
+def test_replay_rejects_grid_change(
+    audit_job: tuple[dict, list[str], Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit, argv, report, trace = audit_job
+    data = json.loads(trace.read_text())
+    history = data["halving"][0]["overlap"]
+    monkeypatch.setattr(sys, "argv", argv)
     audit["main"]()
     result = json.loads(report.read_text())
     assert sum(r["coarse"] for r in result["pairs"]) == history[0]
@@ -136,3 +150,19 @@ def test_finer_bands_and_unpadded_diagnostic_use_same_canvas(
     trace.write_text(json.dumps(data))
     with pytest.raises(SystemExit):
         audit["main"]()
+
+
+def test_joint_audit_measures_unique_pairs_before_and_after(
+    audit_job: tuple[dict, list[str], Path, Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit, argv, report, _ = audit_job
+    monkeypatch.setattr(sys, "argv", [*argv, "--displace-rounds", "1", "--mesh-audit"])
+    monkeypatch.setattr(mesh_audit, "_mesh_distance", lambda a, b: 0.0)
+    audit["main"]()
+    trial = json.loads(report.read_text())
+    assert trial["displacement"][0]["overlap"] == sum(r["fine"] for r in trial["pairs"])
+    assert trial["displacement"][-1]["overlap"] == sum(r["fine"] for r in trial["remaining"])
+    assert not trial["displacement"][-1]["valid"]
+    assert trial["mesh_before"] == trial["mesh_after"]
+    (row,) = trial["mesh_before"]
+    assert (row["i"], row["j"], row["intersects"]) == (0, 1, True)

@@ -3,6 +3,8 @@
 This file tracks important project configuration, constants, and environment details.
 
 ## Project Overview
+- In `tools/audit_overlap.py`, `--displace-rounds N` tries coupled fine-grid translations. Add `--mesh-bounds-only` to screen each distinct fine-grid conflict pair before and after translation. A null intersection flag means unknown. These experiments replace the default clearance and 16-band scans.
+- Alternatively, `--mesh-audit` uses the optional python-fcl backend through trimesh to measure triangle surface gaps. The native backend is untested in standard CI. A null distance with a false intersection flag means the gap exceeds the requested spacing. Surface checks do not detect full containment.
 - Add `--feedback-steps N` to the band probe to compare fixed and adaptive repair in both insertion orders. This requires a coarse-aligned baseline with one overflow plate. The default leaves repair off.
 - Add `--joint` with a positive feedback budget to try simultaneous pair translations. Both successful and rejected attempts count as two moves.
 - Add `--joint-rotate` alongside `--joint` to include the adjacent candidate angles for both pieces. Each joint history entry lists IDs of pieces whose angles changed.
