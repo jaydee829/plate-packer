@@ -3,6 +3,7 @@
 This file tracks important project configuration, constants, and environment details.
 
 ## Project Overview
+- After `--mesh-step-px`, add `--escape-radius-px N` to scan remaining contacts within a fine-grid disk. Start with 30 pixels at 0.1 mm resolution. Offset count grows quadratically with radius. `separate_mm` measures travel to the first positive gap and `clear_mm` measures travel to the requested spacing. Null distances mean the scan found no qualifying offset. Candidate shifts are relative to the final poses. A blocker list names neighbors below spacing at the proposed destination. No reinsertion is implied.
 - The offline overlap audit accepts `--mesh-step-px 10 5 2` with temporary python-fcl. Each pass starts at the previous solution. Distances are capped at the requested spacing, so a reported 0.5 mm for this job means at least 0.5 mm. Zero covers both touching and intersecting surfaces. Results are diagnostic only.
 - In `tools/audit_overlap.py`, `--displace-rounds N` tries coupled fine-grid translations. Add `--mesh-bounds-only` to screen each distinct fine-grid conflict pair before and after translation. A null intersection flag means unknown. These experiments replace the default clearance and 16-band scans.
 - Alternatively, `--mesh-audit` uses the optional python-fcl backend through trimesh to measure triangle surface gaps. The native backend is untested in standard CI. A null distance with a false intersection flag means the gap exceeds the requested spacing. Surface checks do not detect full containment.

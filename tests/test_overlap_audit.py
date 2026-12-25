@@ -173,9 +173,14 @@ def test_mesh_refinement_remains_diagnostic(
 ) -> None:
     pytest.importorskip("fcl")
     audit, argv, report, _ = audit_job
-    monkeypatch.setattr(sys, "argv", [*argv, "--mesh-step-px", "2", "1"])
+    monkeypatch.setattr(sys, "argv", [*argv, "--mesh-step-px", "2", "1", "--escape-radius-px", "3"])
     audit["main"]()
-    trials = json.loads(report.read_text())["mesh_refinement"]
+    result = json.loads(report.read_text())
+    scan = result["contact_scan"]
+    assert scan["radius_px"] == 3 and not scan["certified"]
+    assert len(scan["pairs"]) == 1
+    assert scan["pairs"][0]["clear_mm"] is None
+    trials = result["mesh_refinement"]
     assert [row["step_px"] for row in trials] == [2, 1]
     trial = trials[-1]
     assert not trial["certified"]

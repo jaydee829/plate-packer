@@ -1,5 +1,6 @@
 """Offline, fixed-angle translation search using pairwise mesh surface distances."""
 
+from collections.abc import Callable
 from dataclasses import replace
 from itertools import combinations, product
 from pathlib import Path
@@ -102,11 +103,12 @@ def _choose(sizes: list[int], edges: dict[tuple[int, int], np.ndarray], gap: flo
     return [int(np.argmax(result.x[starts[i] : starts[i + 1]])) for i in range(len(sizes))]
 
 
-def _plate(
-    files: list[Path], ps: list[Placement], cfg: PackConfig, cache: Path, g: Geometry, step: int
-) -> tuple[list[Placement], list[dict]]:
-    gap = cfg.spacing_mm
-    choices = [_options(p, g.full[p.piece][p.angle], g.border, step) for p in ps]
+PairDistances = Callable[[int, int, list[Offset]], list[float]]
+
+
+def _pair_distances(
+    files: list[Path], ps: list[Placement], cfg: PackConfig, cache: Path
+) -> PairDistances:
     poses = [_pose(files[p.piece], p, cfg, cache) for p in ps]
     # Retain triangles for one plate and spatial indices for just one pair.
     surfaces = [_surface(files[p.piece], pose, 0) for p, (pose, _) in zip(ps, poses, strict=True)]
@@ -124,17 +126,29 @@ def _plate(
             bodies[i] = s[z.max(axis=1) > z.min() + poses[i][1]]
         return bodies[i]
 
-    tables = {}
-    reach = gap + 2 * step * cfg.working_res_mm
-    for i, j in combinations(range(len(ps)), 2):
+    def query(i: int, j: int, offsets: list[Offset]) -> list[float]:
+        reach = cfg.spacing_mm + cfg.working_res_mm * max(max(abs(y), abs(x)) for y, x in offsets)
         if (boxes[i][0] > boxes[j][1] + reach).any() or (boxes[j][0] > boxes[i][1] + reach).any():
-            continue
+            return [cfg.spacing_mm] * len(offsets)
         fused = bool(poses[i][1] and poses[j][1])
+        return _distances(
+            triangles(i, fused), triangles(j, fused), offsets, cfg.working_res_mm, cfg.spacing_mm
+        )
+
+    return query
+
+
+def _plate(
+    files: list[Path], ps: list[Placement], cfg: PackConfig, cache: Path, g: Geometry, step: int
+) -> tuple[list[Placement], list[dict]]:
+    gap = cfg.spacing_mm
+    choices = [_options(p, g.full[p.piece][p.angle], g.border, step) for p in ps]
+    distances = _pair_distances(files, ps, cfg, cache)
+    tables = {}
+    for i, j in combinations(range(len(ps)), 2):
         shifts = [(y - v, x - u) for (y, x), (v, u) in product(choices[i], choices[j])]
         unique = sorted(set(shifts))
-        values = _distances(
-            triangles(i, fused), triangles(j, fused), unique, cfg.working_res_mm, gap
-        )
+        values = distances(i, j, unique)
         if min(values) < gap:
             lookup = dict(zip(unique, values, strict=True))
             tables[i, j] = np.array([lookup[s] for s in shifts]).reshape(len(choices[i]), -1)

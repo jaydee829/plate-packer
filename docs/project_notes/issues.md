@@ -12,6 +12,45 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [PR #33](https://github.com/jaydee829/plate-packer/pull/33) Contact separation and ejection candidates
+
+Starting at the final #32 poses, enumerated all 2,821 relative XY offsets
+on the 0.1 mm grid within 3 mm. Extended the two pairs still below
+spacing to 5 mm (7,845 offsets). Angles and plate assignments stayed
+fixed. The first two distances below ignore borders and other pieces.
+They measure the shortest shifts on this grid for a positive surface
+gap and for the required 0.5 mm gap, respectively. They give no
+continuous 3D penetration depth or guarantee against containment.
+
+| Plate | Piece IDs | Break contact | Meet spacing | Radius | Shortest move among those with fewest blockers |
+| --- | --- | ---: | ---: | ---: | --- |
+| 2 | 3, 27 | 1.50 mm | 2.00 mm | 3 mm | 3 moves by (0, −2.0) mm, blocked by 0 |
+| 2 | 0, 19 | 1.63 mm | 2.12 mm | 3 mm | 0 moves by (+2.1, +0.3) mm, blocked by 3 and 23 |
+| 1 | 10, 22 | 2.43 mm | 2.96 mm | 3 mm | 22 moves by (−2.9, −0.6) mm, blocked by 4, 5 and 15 |
+| 1 | 18, 26 | 2.69 mm | 3.24 mm | 5 mm | Neither piece can clear alone inside the margins |
+| 3 | 24, 29 | 3.16 mm | 3.65 mm | 5 mm | 29 moves by (−0.6, −3.6) mm, blocked by 11 and 12 |
+
+Vectors are (X, Y) in the export frame. For the closest pair, a fresh
+mesh audit placed the Armaros left wing (3) 20 rows lower in index.
+It cleared nine of its ten neighbors by more than 0.5 mm. Only the
+Armaros base (0) touched it. Removing the base also removes the
+contact with Vulduk's left wing (19). This identifies an ejection
+candidate. A new seat for the base remains unproven.
+
+For a follow-up check, retained every border-feasible offset that
+cleared 3 from 27 (181 choices) and 0 from 19 (156 choices) within
+3 mm each. Subtracted the wing offset from the base offset for all
+28,236 combinations and queried the 846 distinct relative translations
+with FCL. Every combination left 0 touching 3. Every base move also
+violated spacing with the stationary Kabeiroth tail (23). The alternative
+of shifting 19 by (−2.2, 0) mm would require moving 1 and 20.
+
+To reproduce the scan, append `--escape-radius-px 30` to the #32 command.
+Use 50 for the larger disk. The local run reused the last saved poses
+and scanned only pairs (18, 26) and (24, 29) at radius 50. The CLI
+reports the shortest suggestion per blocker set. The cross-product
+check used all offsets before that reduction. No plates were exported.
+
 ### 2026-12-24 - [PR #32](https://github.com/jaydee829/plate-packer/pull/32) FCL-guided refinement
 
 Started from the saved #29 sweep-157 poses before #30 displacement.
