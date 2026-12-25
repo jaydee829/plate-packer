@@ -120,5 +120,6 @@ def inspect_contacts(
                     distances,
                 )
             )
+        # Release this plate before the next query allocates its triangle arrays.
         del distances
     return rows

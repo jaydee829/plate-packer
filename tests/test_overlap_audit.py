@@ -178,6 +178,7 @@ def test_mesh_refinement_remains_diagnostic(
     result = json.loads(report.read_text())
     scan = result["contact_scan"]
     assert scan["radius_px"] == 3 and not scan["certified"]
+    assert len(scan["pairs"]) == 1
     assert scan["pairs"][0]["clear_mm"] is None
     trials = result["mesh_refinement"]
     assert [row["step_px"] for row in trials] == [2, 1]
