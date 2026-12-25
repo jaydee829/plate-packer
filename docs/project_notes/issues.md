@@ -12,6 +12,36 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Automatic mesh group selection](https://github.com/jaydee829/plate-packer/tree/feat/automatic-mesh-groups)
+
+- Both a direct sweep 41 run and a fresh replay of the winning #28
+  trajectory reproduced all 30 [#41 poses](tome-iterative-poses.csv)
+  at every stage, without supplying a failing pair or group IDs. Same
+  seed, order, four bands and 0.5 mm spacing. All 136 finite-surface
+  checks passed under raft fusion. No containment check or print export.
+- The first pass left one contact on plate 2 (0, 3). Moving 0 left
+  encountered 19. Following the same direction selected 21 and 23.
+  The group [19, 0, 21, 23] cleared the plate after one retry. Plates
+  1 and 3 needed none. The two-worker direct run took 695 s including
+  preparation and audit, with other jobs sharing the machine.
+- The heuristic was developed on this layout. To test local sensitivity,
+  held the pair fixed, permuted IDs and shuffled pose order with NumPy
+  default_rng seeds 0–19. Added independent uniform integer offsets to
+  both axes of each plate 2 anchor, clipped to fit. The ordered group
+  matched in 20/20 trials each at 0, ±1 and ±5 pixels, 16/20 at ±10
+  and 15/20 at ±20 (0.1 mm grid). These trials tested selection only.
+  Success across new search orders and jobs remains unmeasured.
+
+To repeat the serial diagnostic with the original inputs and a new output path:
+
+```sh
+uv run --with python-fcl==0.7.0.11 python tools/audit_overlap.py --layout benchmark-4/layout.json --config benchmark-4/config.toml --trace benchmark-halving.json --footprints-dir footprints --out group-handoff-1500.json --group-handoff 1500
+```
+
+The trace supplies the winning order. All 42 scores through sweep 41
+matched, ending at 1,475 coarse hits and 14,290 fine hits. The normal
+pack command still uses its own initial search and preflight.
+
 ### 2026-12-25 - [Iterative mesh refinement](https://github.com/jaydee829/plate-packer/tree/feat/iterative-mesh) from 1,500 hits
 
 Reused the [sweep 41 inputs](tome-handoff-poses.csv) from #40. This is
