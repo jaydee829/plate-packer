@@ -12,6 +12,63 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-22 - [PR #29](https://github.com/jaydee829/plate-packer/pull/29) Residual overlap at sweep 157
+
+Replayed #28 with 0.5 mm requested spacing. All 158 scalar scores from
+initial construction through sweep 157 matched. The historical trace
+lacks poses and resolution fields, so the check establishes repeatability
+of the scores. The original config supplies the grid sizes.
+
+| Plate | Pieces | Coarse hits | Coarse hits with fine overlap | Fine hits | Conflicting pairs on fine grid |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 9 | 494 | 458 | 4,423 | 7 |
+| 2 | 11 | 313 | 264 | 2,347 | 11 |
+| 3 | 10 | 392 | 353 | 3,753 | 7 |
+| Total | 30 | 1,199 | 1,075 | 10,523 | 25 |
+
+Each hit is a pixel counted separately for a pair and height band.
+At 0.4 mm the summed projected overlap is 191.84 mm². At 0.1 mm
+it is 105.23 mm², including 76.69 mm² below 36.83 mm and 28.54 mm²
+in the next band. The upper two bands are clear. These totals can count
+the same XY area repeatedly. They do not measure intersection volume.
+
+![Four-band residuals by plate and piece pair](tome-overlap-audit.svg)
+
+The 12 marked edges share no endpoints, so at least 12 pieces must
+change pose to resolve this four-band layout. A matching upper bound
+on the minimum vertex cover is given by piece IDs 17, 18, 22 on plate 1,
+0, 1, 3, 19, 21 on plate 2 and 6, 9, 11, 29 on plate 3.
+Covering all current conflicts does not guarantee a feasible relocation.
+Of the 25 affected pieces only Kabeiroth pose 2 tail could clear all
+its own conflicts with an independent shift (0.1 mm) in a ±3 mm
+window on both axes at fixed angle.
+
+On identical fine-grid poses, 16 bands left 23 conflicting pairs.
+At 16 bands with XY and Z clearance removed for diagnosis, 17 pairs
+still overlapped. The largest contributions were Decataurs right wing
+against Outworld Vanguard body and Vulduk body against Muzulk pose 3
+base. Slab projections remain conservative. This is not a mesh
+intersection test or a recommendation to print without clearance.
+
+Reproduce from the local Tome inputs and #28 trace. Only aggregate
+diagnostics are saved, with one-based plate and band numbers and
+zero-based piece IDs. At 16 bands, groups of four map to the original
+bands from lowest to highest.
+
+```text
+uv run python tools/audit_overlap.py --config benchmark-4/config.toml --layout benchmark-4/layout.json --footprints-dir footprints --trace benchmark-halving.json --out benchmark-overlap-clearance.json
+```
+
+### 2026-12-22 - Open investigation: Does halving prune promising orders too early?
+
+Compare the [#28](https://github.com/jaydee829/plate-packer/pull/28)
+best-overlap rule with recent improvement rate and geometric diversity,
+alone and together. Test whether reversed starters with matching traces
+actually reach equivalent layouts before deduplicating. At equal compute
+across multiple seeds, continue a sample of discarded orders to measure
+late improvements, missed fits and redundant work. Track verified fits,
+best overlap and elapsed time. This is pending the residual overlap audit.
+
 ### 2026-12-22 - [PR #28](https://github.com/jaydee829/plate-packer/pull/28) Successive halving on Tome
 
 On three plates at requested 0.5 mm, four height bands and seed 0,
