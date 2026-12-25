@@ -46,6 +46,7 @@ select = [
 ]
 
 [tool.pytest.ini_options]
+pythonpath = ["."]
 testpaths = ["tests"]
 addopts = "-m 'not example_stls'"
 markers = [
