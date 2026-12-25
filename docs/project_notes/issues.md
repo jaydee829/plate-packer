@@ -12,6 +12,33 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [Temporary STL preflight and joint refinement](https://github.com/jaydee829/plate-packer/tree/feat/mesh-preflight)
+
+The generalized solver started from #37 on plate 1 and reproduced all nine
+#38 poses exactly. A separate audit cleared all 36 pairs. This tests local
+repair given the earlier allocation. Automatic consolidation from scratch
+on the full Tome job remains unproven.
+
+Round-tripped [the saved 30-piece candidate](tome-three-plate-layout.csv)
+through the production STL writer one plate at a time, using global band
+cuts, 0.1 mm cells, four bands and 0.5 mm spacing. [Results](tome-print-preflight.json)
+use zero-based job IDs and one-based plate numbers. All finite geometry
+passed build bounds and all shadows passed. No print files were retained.
+
+| Plate | Surface pairs passing | Failed edge checks | Nonfinite triangles | Possible containment pairs | First failed band |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 36/36 | 6 | 0 | 10 | 1 |
+| 2 | 55/55 | 7 | 576 | 15 | 2 |
+| 3 | 45/45 | 7 | 768 | 13 | 1 |
+
+The six plate 1 edge failures also occur in the source meshes. The writer
+preserved nonfinite triangles from pieces 9, 13 and 27. Surface distances
+exclude those triangles. Component bounds flag 38 pairs for investigation
+without proving enclosure. Each band check stops at its first failure.
+The candidate fails preflight. No source repairs or slicer tests were performed.
+
+To repeat on the saved job, add `--print-check` to the #38 replay below.
+
 ### 2026-12-25 - [Plate 1 fine adjustments](https://github.com/jaydee829/plate-packer/tree/experiment/tome-plate-one) complete the Tome mesh-spacing experiment
 
 Replayed the [combined moves](tome-three-plate-moves.json) from the #32

@@ -32,3 +32,29 @@ See [height-aware nesting](docs/configuration.md#height-aware-nesting) for
 clearance assumptions and [the configuration reference](docs/configuration.md)
 for all settings.
 Project knowledge (ADRs, bug log, key facts) lives in [docs/project_notes/](docs/project_notes/).
+
+## Experimental mesh refinement
+
+With positive spacing and at least two Z bands, try removing the final
+plate after normal packing. Use a fresh output directory.
+
+```sh
+uv run --with python-fcl==0.7.0.11 plate-packer pack example_stls --config config.toml --mesh-refine --out refined
+```
+
+The solver seeds moves by band overlap and jointly adjusts XY and rotation
+on receiving plates. This optional pass runs outside the packing time budget.
+Large meshes can require several minutes, substantial RAM and temporary space
+for a second set of STLs. The default packer is unchanged.
+
+Before publishing, the command reads back temporary STLs and checks finite
+triangles, closed and consistently wound edges, build limits, pair spacing,
+possible containment, shadows and Z bands. Only pairs with two fusible rafts
+use body-only spacing. Component bounding boxes can flag false positives.
+If the candidate fails, the original packing must pass the same checks.
+If both fail, the command stops before writing plates to the output directory.
+These checks do not test self-intersection or replace slicer inspection.
+
+For saved experiments, add `--print-check` to a `tools/audit_overlap.py`
+run with `--verify-chain`. It records the checks in the output JSON and
+exits unsuccessfully on a failed preflight.

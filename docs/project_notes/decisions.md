@@ -558,6 +558,20 @@ movement penalty. A feasible grid choice always exists at the original
 anchors. This does not guarantee a printable layout. ADR-020 and the
 existing validation and export paths remain unchanged.
 
+### ADR-021: Gate optional mesh refinement on exported geometry (2026-12-25)
+
+Surface distance can distinguish parts separated vertically within one
+band, but it can miss enclosed shells. The experimental solver therefore
+uses local FCL witnesses and SciPy linear programs only to propose moves.
+It keeps five rounds of constraints, caps translation at 3 mm per axis and
+rotation at 5 degrees, and snaps to the job grid before validation.
+
+The acceptance check reads a temporary production export and examines
+every same-plate pair independently of the search window. It retains the
+existing shadow and band checks and rejects ambiguous component bounds.
+This favors conservative rejection and adds memory and runtime cost.
+The default path remains unchanged. The optional backend is supplied via uv.
+
 ## Usage Tips
 
 - Check this file **before** proposing an architectural change. If the proposal

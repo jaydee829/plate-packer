@@ -1,6 +1,7 @@
 """plate-packer CLI (typer). Subcommands: footprints (generate cache docs), pack."""
 
 import gc
+import importlib
 import math
 from dataclasses import replace
 from pathlib import Path
@@ -181,6 +182,11 @@ def pack_command(
         help="read newline-separated input paths from a file "
         "(# comments and blank lines ignored); unioned with PATHS",
     ),
+    mesh_refine: bool = typer.Option(
+        False,
+        "--mesh-refine",
+        help="Try one fewer plate with python-fcl and preflight before export.",
+    ),
     no_verify: bool = typer.Option(False, "--no-verify", help="skip shadow and Z band checks"),
     force: bool = typer.Option(False, help="regenerate footprint docs even if current"),
     budget: float = typer.Option(
@@ -197,6 +203,17 @@ def pack_command(
 ):
     """Pack STL/OBJ files onto build plates and export one merged STL per plate."""
     cfg = load_config(config)
+    if mesh_refine:
+        if no_verify or cfg.z_bands < 2 or cfg.spacing_mm <= 0:
+            raise typer.BadParameter(
+                "Mesh refinement requires verification, positive spacing and z_bands >= 2"
+            )
+        try:
+            importlib.import_module("fcl")
+        except ImportError as exc:
+            raise typer.BadParameter(
+                "Run with uv run --with python-fcl==0.7.0.11 plate-packer pack ..."
+            ) from exc
     if coarse_res is not None or beam is not None:
         cfg = replace(
             cfg,
@@ -475,6 +492,30 @@ def pack_command(
     if consolidation_line:
         typer.echo(consolidation_line)
 
+    if mesh_refine:
+        from plate_packer.mesh_optimize import consolidate_mesh
+
+        assert cuts is not None and band_fields is not None
+        previous = sorted(placements, key=lambda p: p.piece)
+        try:
+            placements, checks = consolidate_mesh(
+                piece_files,
+                previous,
+                cfg,
+                full_masks,
+                origins,
+                raft_cuts,
+                cuts,
+                masks,
+                band_fields,
+                plate_mask,
+            )
+        except (ValueError, RuntimeError) as exc:
+            raise typer.BadParameter(f"Mesh preflight stopped export: {exc}") from exc
+        if placements is previous:
+            typer.echo(f"Mesh refinement retained the original layout. Candidate checks: {checks}")
+        else:
+            typer.echo(f"Mesh refinement saved one plate. Checked {checks['pairs_checked']} pairs.")
     # Stage 4: exact transforms + export. When support-aware, the placement
     # anchor (row, col) lives in the FULL-shadow frame (rotate_pair's shared
     # canvas), so the transform is derived from the full mask, not the body

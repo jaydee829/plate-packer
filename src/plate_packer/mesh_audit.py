@@ -61,14 +61,14 @@ def _near(tris: np.ndarray, other: np.ndarray, gap: float) -> np.ndarray:
     return tris[keep]
 
 
-def _manager(tris: np.ndarray) -> trimesh.collision.CollisionManager:
+def _manager(tris: np.ndarray, name: str = "surface") -> trimesh.collision.CollisionManager:
     try:
         result = trimesh.collision.CollisionManager()
     except ValueError as exc:
         raise RuntimeError("Mesh audit needs the optional python-fcl backend") from exc
     faces = np.arange(len(tris) * 3).reshape(-1, 3)
     mesh = trimesh.Trimesh(vertices=tris.reshape(-1, 3), faces=faces, process=False)
-    result.add_object("surface", mesh)
+    result.add_object(name, mesh)
     return result
 
 
