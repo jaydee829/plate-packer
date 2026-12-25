@@ -139,3 +139,22 @@ def test_bounds_only_distinguishes_unknown_from_clear(tmp_path: Path) -> None:
     )
     assert unknown["intersects"] is None and unknown["distance_mm"] is None
     assert clear["intersects"] is False and clear["distance_mm"] is None
+
+
+def test_refinement_matches_fresh_export_transforms(tmp_path: Path) -> None:
+    pytest.importorskip("fcl")
+    from plate_packer.diagnostics import Geometry
+    from plate_packer.mesh_refine import refine
+
+    path = _piece(tmp_path, "a.stl", True)
+    cfg = PackConfig(spacing_mm=0.5, support_aware=True)
+    layout = [Placement(0, 0, 0, 0, 0), Placement(1, 0, 0, 9, 0)]
+    masks = [{0.0: np.ones((27, 47), np.uint8)} for _ in layout]
+    g = Geometry(masks, masks, masks, np.zeros((27, 65), np.uint8))
+    shifted, stats = refine([path] * 2, layout, cfg, tmp_path, g, 7)
+    assert shifted[1].col == 16
+    assert stats["pairs_checked"] == 1 and not stats["certified"]
+    (row,) = stats["violations"]
+    assert row["before_mm"] == 0 and row["after_mm"] == 0.5
+    (measured,) = audit_pairs([path] * 2, shifted, cfg, tmp_path, [(0, 1)])
+    assert not measured["intersects"] and measured["distance_mm"] is None
