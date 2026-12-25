@@ -12,6 +12,40 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-21 - [PR #23](https://github.com/jaydee829/plate-packer/pull/23) Iterative band feedback
+
+Ran the #22 Tome command below with `--feedback-steps 360` and a fresh
+output file. All four runs retained the original 11/8/9/2 layout on
+0.1 mm replay. Each exhausted the move budget on its first insertion.
+No candidate cleared the first three plates of collisions.
+
+| First insertion | Weights | Best overlap by band, low to high | Total | Move | Pair and band conflicts |
+| --- | --- | --- | ---: | ---: | ---: |
+| Right wing | Fixed | 723, 534, 662, 107 | 2,026 | 285 | 26 |
+| Right wing | Adaptive | 416, 93, 214, 0 | 723 | 316 | 19 |
+| Tail | Fixed | 849, 951, 0, 0 | 1,800 | 140 | 19 |
+| Tail | Adaptive | 874, 919, 0, 0 | 1,793 | 128 | 21 |
+
+Best means the minimum unweighted sum of 0.4 mm pixel intersections
+over piece pairs and bands, counting coincident conflicts separately.
+These temporary states are invalid. Each began with seed 0, but moves
+can change subsequent random draws. One seed cannot establish a general
+advantage. In a 180-move wing-first pilot at b8c3303, increasing every
+penalty without a cap gave 7,541 versus 2,171 fixed.
+
+The full comparison took 814 seconds including preparation. The local
+`benchmark-band-feedback-solo.json` stores all four traces. Its adaptive
+wing trace exactly matched the checkpoint from an earlier interrupted run.
+Running the full suite and Tome probe together exhausted available
+memory during FFT allocation. Both completed separately. The feedback
+tests use synthetic plates of at most three pixels and no Tome meshes.
+
+### 2026-12-24 - [PR #23](https://github.com/jaydee829/plate-packer/pull/23) Feedback review
+
+Reproduced a false tie above 2²⁴ and widened band cost accumulation.
+Tested a fused move against a hard plate margin and documented how
+the shuffled plate order affects single-seed comparisons.
+
 ### 2026-12-21 - [PR #22](https://github.com/jaydee829/plate-packer/pull/22) Independent height bands on the 30-piece Tome set
 
 Replayed the four-band baseline from #18 on 0abd19c with 28 fixed

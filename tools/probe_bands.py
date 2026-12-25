@@ -3,7 +3,8 @@
 import argparse
 import json
 import math
-from dataclasses import asdict
+from dataclasses import asdict, replace
+from itertools import product
 from pathlib import Path
 from time import perf_counter
 
@@ -22,6 +23,7 @@ from plate_packer.diagnostics import (
     validate_layout,
 )
 from plate_packer.export import read_stl_triangles
+from plate_packer.feedback import repair
 from plate_packer.footprint import DETECTOR_VERSION
 from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256, has_current_doc, load_doc
 from plate_packer.improve import _prerotate_paired, _scale_placements
@@ -87,12 +89,29 @@ def _prepare(
     return Geometry(b, f, z, border), Geometry(bc, fc, zc, coarse), factor
 
 
+def _replay(
+    fine: Geometry, baseline: list[Placement], layout: list[Placement], factor: int, count: int
+) -> tuple[list[Placement], str | None]:
+    final = _scale_placements(layout, factor)
+    try:
+        validate_layout(fine, final, (1 << count) - 1)
+    except ValueError as exc:
+        return baseline, str(exc)
+    return final, None
+
+
 def main() -> None:
     """Probe independent packings and fixed-resident insertions for a saved job."""
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("layout", "config", "footprints-dir", "out"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--plates", type=int, default=3)
+    parser.add_argument(
+        "--feedback-steps",
+        type=int,
+        default=0,
+        help="Compare adaptive and fixed penalties instead of probing bands",
+    )
     parser.add_argument(
         "--trials",
         type=int,
@@ -112,6 +131,12 @@ def main() -> None:
         parser.error("need a nonempty multiband job")
     files = [Path(r["file"]) for r in rows]
     baseline = [Placement(**r["placement"]) for r in rows]
+    if args.feedback_steps:
+        if args.feedback_steps < 0 or max(p.plate for p in baseline) != args.plates:
+            parser.error("repair requires a positive budget and one overflow plate")
+        factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
+        if any(p.row % factor or p.col % factor for p in baseline):
+            parser.error("repair requires coarse-aligned placements")
     cuts = _job_cuts(files, count)
     print("Cuts", cuts)
     fine, coarse, factor = _prepare(files, cfg, args.footprints_dir, cuts)
@@ -136,6 +161,42 @@ def main() -> None:
 
     print("Validated baseline")
     save()
+    if args.feedback_steps:
+        initial = [replace(p, row=p.row // factor, col=p.col // factor) for p in baseline]
+        for reverse, enabled in product((False, True), (True, False)):
+            label = "adaptive" if enabled else "fixed"
+            if reverse:
+                label += "_reverse"
+            layout, history = repair(
+                coarse,
+                initial,
+                count,
+                steps=args.feedback_steps,
+                seed=cfg.seed,
+                feedback=enabled,
+                reverse=reverse,
+            )
+            final, error = _replay(fine, baseline, layout, factor, count)
+            if error is not None:
+                print(label, "Fine replay rejected candidate, retaining baseline", error)
+            sizes = np.bincount([p.plate for p in final]).tolist()
+            print(
+                label,
+                sizes,
+                history[-1] if history else None,
+                min(history, key=lambda x: sum(x["overlap"]), default=None),
+            )
+            result[label] = dict(
+                fine_valid=error is None,
+                replay_error=error,
+                sizes=sizes,
+                history=history,
+                layout=[asdict(p) for p in final],
+                seed=cfg.seed,
+                steps=args.feedback_steps,
+            )
+            save()
+        return
     rng = np.random.default_rng(cfg.seed)
     for k in range(count):
         bit = 1 << k
