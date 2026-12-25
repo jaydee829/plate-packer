@@ -100,7 +100,26 @@ def main() -> None:
         type=int,
         help="Scan final mesh contacts for blockers within this fine-grid radius",
     )
+    parser.add_argument(
+        "--reinsert",
+        nargs=4,
+        type=int,
+        metavar=("PIECE", "MOVER", "DY", "DX"),
+        help="After mesh steps, shift MOVER by fine pixels and reseat PIECE (zero-based IDs)",
+    )
+    parser.add_argument(
+        "--verify-chain", type=Path, help="Audit absolute JSON moves after mesh steps"
+    )
     args = parser.parse_args()
+    if args.verify_chain and (not args.mesh_step_px or args.reinsert):
+        parser.error("--verify-chain requires mesh steps and excludes --reinsert")
+    if args.verify_chain:
+        try:
+            moves = json.loads(args.verify_chain.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            parser.error(f"Cannot read chain moves: {exc}")
+    if args.reinsert and not args.mesh_step_px:
+        parser.error("--reinsert requires --mesh-step-px")
     if args.escape_radius_px is not None and (args.escape_radius_px < 1 or not args.mesh_step_px):
         parser.error("a positive escape radius requires --mesh-step-px")
     if args.mesh_step_px is not None and min(args.mesh_step_px) < 1:
@@ -207,6 +226,20 @@ def main() -> None:
                         contacts,
                         args.escape_radius_px,
                     ),
+                )
+                save()
+            if args.verify_chain:
+                from plate_packer.mesh_reinsert import verify_chain
+
+                report["chain_check"] = verify_chain(
+                    files, start, cfg, args.footprints_dir, fine, moves
+                )
+                save()
+            if args.reinsert:
+                from plate_packer.mesh_reinsert import reinsert
+
+                report["reinsertion"] = reinsert(
+                    files, start, cfg, args.footprints_dir, fine, *args.reinsert
                 )
                 save()
         if args.mesh_audit or args.mesh_bounds_only:

@@ -12,6 +12,65 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 - [PR #34](https://github.com/jaydee829/plate-packer/pull/34) Armaros base reinsertion
+
+Started from the saved #32 final diagnostic poses. Moved the Armaros
+left wing (3) by −20 rows as checked in #33. Held all other residents
+fixed, removed the Armaros base (0), and tried its ten configured angles
+on each plate at 0.1 mm resolution with 0.5 mm spacing.
+
+| Plate | In-bounds anchors | Sent to FCL | Direct seats | Single additional blocker found by FCL |
+| --- | ---: | ---: | ---: | ---: |
+| 1 | 7,016,954 | 0 | 0 | 0 |
+| 2 | 7,016,954 | 6,115 | 0 | 52 |
+| 3 | 7,016,954 | 0 | 0 | 0 |
+
+Screened for surface vertices closer than spacing. The sampled slabs
+start at 0, 0.5, 1, 10, 20 and 30 mm. For this job a match implies at
+most 0.3 mm on each horizontal axis including rounding and less than
+0.25 mm vertically. That bounds the 3D distance below 0.493 mm.
+A missed match leaves the anchor for native mesh tests. The Armaros
+base uses full surfaces, including rafts, against every resident.
+
+Of the anchors that survived, 51 at 49.023352° and one at 45° conflicted
+only with Vulduk's left wing (19). These are a shortlist for a second
+ejection. The screen can exclude additional single-blocker poses because
+it assumes fixed residents.
+
+The local follow-up removed 19 temporarily and searched its ten
+rotations. It screened 18,817,614 wing anchors using surface vertices.
+No anchor survived on plate 3. FCL ruled out all 39 survivors on plate 1.
+For plate 2, screened the wing against the 52 base poses using relative
+translations and against fixed neighbors using additional points sampled
+on seven horizontal mesh sections. FCL then evaluated surviving wing
+anchors against fixed residents and compatible translations of the base.
+The second-hop search was a local experiment. The committed audit
+replays the selected moves and checks every pair on the affected plate.
+
+At 112.5°, 33 wing positions passed with all 52 base poses, giving
+1,716 combinations at that angle. Rebuilt the following interior choice
+from source STLs. Anchors are absolute row and column in 0.1 mm pixels.
+
+| Piece | Part | Row | Column | Angle |
+| --- | --- | ---: | ---: | ---: |
+| 3 | Armaros left wing | 376 | 1124 | 0° |
+| 0 | Armaros base | 5 | 947 | 49.023352° |
+| 19 | Vulduk left wing | 143 | 656 | 112.5° |
+
+All 55 plate-2 pairs exceeded 0.5 mm surface spacing under the existing
+raft rules. As in #32, nonfinite faces were excluded. These checks
+cannot exclude full containment. Plate 2 still has 748 fine pair-band
+hits, down from 2,982. Across three plates, 14,283 fine hits and
+three surface contacts remain (10 with 22, 18 with 26, 24 with 29).
+The layout is still invalid.
+
+To verify the [chain](tome-plate-2-moves.json), append
+`--verify-chain docs/project_notes/tome-plate-2-moves.json` to the
+#32 command. Use the original inputs and a fresh report path.
+Repeat the direct test by adding `--reinsert 0 3 -20 0` to the #32
+command. Native tests use temporary python-fcl 0.7.0.11 locally.
+No plates were exported.
+
 ### 2026-12-25 - [PR #33](https://github.com/jaydee829/plate-packer/pull/33) Contact separation and ejection candidates
 
 Starting at the final #32 poses, enumerated all 2,821 relative XY offsets
