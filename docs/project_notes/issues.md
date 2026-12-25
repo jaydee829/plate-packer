@@ -12,6 +12,39 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-22 - [PR #28](https://github.com/jaydee829/plate-packer/pull/28) Successive halving on Tome
+
+On three plates at requested 0.5 mm, four height bands and seed 0,
+the Vulduk pose 2 base followed by Tamareth pose 2 wing 1 reached
+1,199 overlapping pixels at sweep 157. No improvement through 384.
+No start was feasible. The verified four-plate layout remains 11/8/9/2.
+
+| Cumulative sweeps | Orders | Alternative second pieces | Best overlap |
+| ---: | ---: | ---: | ---: |
+| 6 | 60 | 30 | 3,016 |
+| 12 | 30 | 16 | 2,758 |
+| 24 | 15 | 11 | 2,500 |
+| 48 | 8 | 7 | 1,398 |
+| 96 | 4 | 4 | 1,345 |
+| 192 | 2 | 2 | 1,199 |
+| 384 | 1 | 1 | 1,199 |
+
+All 30 original six-sweep histories matched #27. Changing the second
+piece improved 17 of 30 starts at that budget. By sweep 120, the winning
+order reached 1,299 versus 2,660 for the best of four extended #27
+orders. The candidate sets and total budgets differ. One seed cannot
+separate the effect of halving from that of second-piece diversity.
+Outworld Vanguard body then Armaros sword and the reverse order gave
+identical overlap histories through 96 sweeps. Both used search budget.
+
+![Tome comparison of second-piece choices](tome-second-piece.svg)
+
+Add `--plates 3 --spacing-mm 0.5 --halving 6` to the #22 probe command.
+The local `benchmark-halving.json` took 1,631 seconds and recorded
+1,488 sweeps across the 60 starts. Overlap sums pairwise intersections
+in 0.4 mm pixels across all four bands. Only zero followed by replay
+on both grids qualifies as a solution.
+
 ### 2026-12-22 - [PR #27](https://github.com/jaydee829/plate-packer/pull/27) Starting piece on three fixed plates
 
 Moved each of the 30 Tome pieces to the front, preserving the relative
