@@ -110,7 +110,16 @@ def main() -> None:
     parser.add_argument(
         "--verify-chain", type=Path, help="Audit absolute JSON moves after mesh steps"
     )
+    parser.add_argument(
+        "--reinsert-pair",
+        nargs=5,
+        type=int,
+        metavar=("FIRST", "SECOND", "MOVER", "DY", "DX"),
+        help="Try tighter blocker first after mesh steps and optional chain replay",
+    )
     args = parser.parse_args()
+    if args.reinsert_pair and (not args.mesh_step_px or args.reinsert):
+        parser.error("--reinsert-pair requires mesh steps and excludes --reinsert")
     if args.verify_chain and (not args.mesh_step_px or args.reinsert):
         parser.error("--verify-chain requires mesh steps and excludes --reinsert")
     if args.verify_chain:
@@ -234,6 +243,19 @@ def main() -> None:
                 report["chain_check"] = verify_chain(
                     files, start, cfg, args.footprints_dir, fine, moves
                 )
+                save()
+            if args.reinsert_pair:
+                from plate_packer.mesh_reinsert import apply_moves, reinsert_pair, verify_chain
+
+                initial = apply_moves(start, fine, moves)[0] if args.verify_chain else start
+                result = reinsert_pair(
+                    files, initial, cfg, args.footprints_dir, fine, *args.reinsert_pair
+                )
+                report["pair_search"] = result
+                if result["moves"]:
+                    result["audit"] = verify_chain(
+                        files, initial, cfg, args.footprints_dir, fine, result["moves"]
+                    )
                 save()
             if args.reinsert:
                 from plate_packer.mesh_reinsert import reinsert

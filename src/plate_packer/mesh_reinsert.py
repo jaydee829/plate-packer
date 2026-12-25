@@ -1,8 +1,9 @@
 """Screen fixed-resident reinsertion anchors with surface-point witnesses."""
 
 import logging
+from collections.abc import Iterator
 from dataclasses import replace
-from itertools import combinations
+from itertools import combinations, islice, product
 from math import sqrt
 from pathlib import Path
 
@@ -171,6 +172,47 @@ def check_anchors(
     return trials
 
 
+def _shift(
+    files: list[Path],
+    layout: list[Placement],
+    cfg: PackConfig,
+    cache: Path,
+    g: Geometry,
+    ejected: tuple[int, ...],
+    mover: int,
+    dy: int,
+    dx: int,
+) -> list[Placement]:
+    poses = {p.piece: p for p in layout}
+    if len(poses) != len(layout) or set(poses) != set(range(len(files))):
+        raise ValueError("Expected a complete layout")
+    if (
+        len(set(ejected)) != len(ejected)
+        or mover in ejected
+        or mover not in poses
+        or any(i not in poses or poses[i].plate != poses[mover].plate for i in ejected)
+        or cfg.spacing_mm <= 0
+    ):
+        raise ValueError("Expected distinct same-plate pieces and positive spacing")
+    old = poses[mover]
+    new = replace(old, row=old.row + dy, col=old.col + dx)
+    mask = g.full[mover][old.angle]
+    h, w = mask.shape
+    region = g.border[new.row : new.row + h, new.col : new.col + w]
+    if min(new.row, new.col) < 0 or region.shape != mask.shape or (region & (mask != 0)).any():
+        raise ValueError("Shift crosses plate border")
+    shifted = [new if p.piece == mover else p for p in layout]
+    pairs = [
+        (mover, p.piece)
+        for p in shifted
+        if p.plate == old.plate and p.piece not in (*ejected, mover)
+    ]
+    for row in audit_pairs(files, shifted, cfg, cache, pairs):
+        if row["distance_mm"] is not None and row["distance_mm"] < cfg.spacing_mm:
+            raise ValueError(f"Shift still blocked by {row['j']}")
+    return shifted
+
+
 def reinsert(
     files: list[Path],
     layout: list[Placement],
@@ -189,31 +231,7 @@ def reinsert(
     The six fixed Z samples use slabs half the requested spacing high.
     Secondary blockers are reported only for poses that survive screening.
     """
-    poses = {p.piece: p for p in layout}
-    if len(poses) != len(layout) or set(poses) != set(range(len(files))):
-        raise ValueError("Expected a complete layout")
-    if (
-        piece == mover
-        or mover not in poses
-        or piece not in poses
-        or poses[piece].plate != poses[mover].plate
-        or cfg.spacing_mm <= 0
-    ):
-        raise ValueError("Expected distinct same-plate pieces and positive spacing")
-    old = poses[mover]
-    new = replace(old, row=old.row + dy, col=old.col + dx)
-    mask = g.full[mover][old.angle]
-    h, w = mask.shape
-    region = g.border[new.row : new.row + h, new.col : new.col + w]
-    if min(new.row, new.col) < 0 or region.shape != mask.shape or (region & (mask != 0)).any():
-        raise ValueError("Shift crosses plate border")
-    shifted = [new if p.piece == mover else p for p in layout]
-    pairs = [
-        (mover, p.piece) for p in shifted if p.plate == old.plate and p.piece not in (piece, mover)
-    ]
-    for row in audit_pairs(files, shifted, cfg, cache, pairs):
-        if row["distance_mm"] is not None and row["distance_mm"] < cfg.spacing_mm:
-            raise ValueError(f"Shift still blocked by {row['j']}")
+    shifted = _shift(files, layout, cfg, cache, g, (piece,), mover, dy, dx)
     layers = [0.0, 0.5, 1.0, 10.0, 20.0, 30.0]
     costs = screen(files, shifted, cfg, cache, g, piece, layers)
     return dict(
@@ -228,19 +246,14 @@ def reinsert(
     )
 
 
-def verify_chain(
-    files: list[Path],
-    layout: list[Placement],
-    cfg: PackConfig,
-    cache: Path,
-    g: Geometry,
-    moves: list[dict],
-) -> dict:
-    """Apply proposed absolute grid anchors and audit every pair on the affected plates."""
+def apply_moves(
+    layout: list[Placement], g: Geometry, moves: list[dict]
+) -> tuple[list[Placement], set[int]]:
+    """Validate and apply replay moves, returning placements and affected plates."""
     poses = {p.piece: p for p in layout}
     if (
         len(poses) != len(layout)
-        or set(poses) != set(range(len(files)))
+        or set(poses) != set(range(len(layout)))
         or not isinstance(moves, list)
         or not moves
     ):
@@ -273,7 +286,22 @@ def verify_chain(
         poses[i] = replace(poses[i], plate=dest - 1, row=y, col=x, angle=a)
         changed.add(i)
 
-    affected = [p for p in poses.values() if p.plate in plates]
+    return list(poses.values()), plates
+
+
+def verify_chain(
+    files: list[Path],
+    layout: list[Placement],
+    cfg: PackConfig,
+    cache: Path,
+    g: Geometry,
+    moves: list[dict],
+) -> dict:
+    """Apply proposed absolute grid anchors and audit every pair on the affected plates."""
+    if len(layout) != len(files):
+        raise ValueError("Expected a complete layout")
+    updated, plates = apply_moves(layout, g, moves)
+    affected = [p for p in updated if p.plate in plates]
     pairs = [(p.piece, q.piece) for p, q in combinations(affected, 2) if p.plate == q.plate]
     rows = audit_pairs(files, affected, cfg, cache, pairs)
     bad = [r for r in rows if r["distance_mm"] is not None and r["distance_mm"] < cfg.spacing_mm]
@@ -285,3 +313,113 @@ def verify_chain(
         violations=bad,
         fine_hits=sum(conflicts(g, affected, cfg.z_bands).values()),
     )
+
+
+def _match(
+    files: list[Path], cfg: PackConfig, cache: Path, left: list[Placement], right: list[Placement]
+) -> tuple[Placement, Placement] | None:
+    if not left or not right:
+        return None
+    for a in left:
+        if a.plate != right[0].plate:
+            return a, right[0]
+    for b in right:
+        if b.plate != left[0].plate:
+            return left[0], b
+
+    def groups(seats: list[Placement]) -> dict[float, list[Placement]]:
+        result: dict[float, list[Placement]] = {}
+        for p in seats:
+            result.setdefault(p.angle, []).append(p)
+        return result
+
+    for first, second in product(groups(left).values(), groups(right).values()):
+        a, b = first[0], second[0]
+        query = _pair_distances(files, [a, b], cfg, cache)
+        # Equal relative translations at the same rotations need just one mesh query.
+        seen: set[Offset] = set()
+        for batch in _batched_pairs(first, second):
+            unique = {}
+            for p, q in batch:
+                offset = (p.row - a.row - (q.row - b.row), p.col - a.col - (q.col - b.col))
+                if offset not in seen:
+                    unique[offset] = (p, q)
+                    seen.add(offset)
+            if unique:
+                for pair, d in zip(unique.values(), query(0, 1, list(unique)), strict=True):
+                    if d >= cfg.spacing_mm:
+                        return pair
+        del query
+    return None
+
+
+def _batched_pairs(
+    first: list[Placement], second: list[Placement]
+) -> Iterator[list[tuple[Placement, Placement]]]:
+    """Bound memory when two dense seat lists share a plate."""
+    pairs = product(first, second)
+    while batch := list(islice(pairs, 4096)):
+        yield batch
+
+
+def reinsert_pair(
+    files: list[Path],
+    layout: list[Placement],
+    cfg: PackConfig,
+    cache: Path,
+    g: Geometry,
+    first: int,
+    second: int,
+    mover: int,
+    dy: int,
+    dx: int,
+) -> dict:
+    """Shift one resident and find a compatible pair of seats, trying the tighter piece first.
+
+    Both ejected pieces are absent while checking fixed residents. An empty domain
+    ends the search. A match is a local surface-spacing result only.
+    """
+    shifted = _shift(files, layout, cfg, cache, g, (first, second), mover, dy, dx)
+    layers = [0.0, 0.5, 1.0, 2.0, 5.0, 10.0, 15.0, 20.0, 25.0, 30.0]
+    trials: list[dict] = []
+    result: dict = dict(
+        first=first,
+        second=second,
+        mover=mover,
+        dy_px=dy,
+        dx_px=dx,
+        certified=False,
+        spacing_mm=cfg.spacing_mm,
+        slab_starts_mm=layers,
+        trials=trials,
+        moves=[],
+    )
+    domains = []
+    for piece, removed in ((first, second), (second, first)):
+        fixed = [p for p in shifted if p.piece != removed]
+        costs = screen(files, fixed, cfg, cache, g, piece, layers)
+        rows = check_anchors(files, fixed, cfg, cache, piece, mover, costs)
+        del costs
+        seats = [
+            Placement(piece, r["plate"] - 1, y, x, r["angle"]) for r in rows for y, x in r["seats"]
+        ]
+        trials.append(
+            dict(
+                piece=piece,
+                anchors=sum(r["anchors"] for r in rows),
+                checked=sum(r["checked"] for r in rows),
+                seats=len(seats),
+            )
+        )
+        if not seats:
+            return result
+        domains.append(seats)
+        del rows
+    match = _match(files, cfg, cache, domains[0], domains[1])
+    if match:
+        moved = next(p for p in shifted if p.piece == mover)
+        result["moves"] = [
+            dict(piece=p.piece, plate=p.plate + 1, row=p.row, col=p.col, angle=p.angle)
+            for p in (moved, *match)
+        ]
+    return result
