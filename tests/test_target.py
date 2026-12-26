@@ -35,8 +35,9 @@ def test_openings_small_guests_and_empty_bands() -> None:
     assert plate_target([v[0]] * 2, [v[0]] * 2, np.zeros((10, 15), np.uint8), 1.0) == 2
 
 
-@pytest.mark.parametrize("ok", [False, True])
-def test_stop_after_checked_steps(monkeypatch: pytest.MonkeyPatch, ok: bool) -> None:
+@pytest.mark.parametrize("outcome", ["reject", "accept", "error"])
+def test_stop_after_checked_steps(monkeypatch: pytest.MonkeyPatch, outcome: str) -> None:
+    ok = outcome == "accept"
     calls = []
     monkeypatch.setattr(hybrid, "monotonic", lambda: 1.0)
     monkeypatch.setattr("plate_packer.target.monotonic", lambda: 1.0)
@@ -47,11 +48,16 @@ def test_stop_after_checked_steps(monkeypatch: pytest.MonkeyPatch, ok: bool) -> 
         calls.append((n, args[-1]))
         return [Placement(i, i % n, 0, 0, 0.0) for i in range(3)], "test"
 
+    def refine(files: object, poses: list[Placement], *args: object) -> SimpleNamespace:
+        if len(calls) == 2 and outcome == "error":
+            raise RuntimeError("failed refinement")
+        return SimpleNamespace(poses=poses, group=[])
+
     monkeypatch.setattr(hybrid, "_proposal", proposal)
     monkeypatch.setattr(
         hybrid,
         "refine_with_groups",
-        lambda files, poses, *a: SimpleNamespace(poses=poses, group=[]),
+        refine,
     )
     monkeypatch.setattr(
         hybrid,
@@ -84,6 +90,10 @@ def test_stop_after_checked_steps(monkeypatch: pytest.MonkeyPatch, ok: bool) -> 
     assert calls == [(2, 23.0), (1, 23.0)]
     assert max(p.plate for p in result) == (0 if ok else 1)
     assert ("target reached" in status) == ok
+    if not ok:
+        assert "retained checked improvement" in status
+    if outcome == "error":
+        assert "failed refinement" in status
 
 
 def test_fit_and_minimum_over_orientations_with_margin() -> None:

@@ -19,7 +19,8 @@ def _core(mask: np.ndarray) -> np.ndarray:
 
 def _reserve(core: np.ndarray, minimum: int) -> np.ndarray:
     # A different connected core cannot cross the wall or fit inside a
-    # strictly smaller hole. Ignore detached islands to avoid double counting.
+    # strictly smaller hole. A diagonal gap cannot connect two pixels of
+    # a four-connected core. Ignore detached islands to avoid double counting.
     if not minimum:
         return core
     _, labels = cv2.connectedComponents(1 - core, connectivity=4)
@@ -62,6 +63,7 @@ def plate_target(
     best legal translation and angle for each window. Mesh refinement
     can escape this raster model, so this is only a practical goal.
     """
+    # Any interior keep-outs are treated as usable, weakening the estimate.
     _, _, w, h = cv2.boundingRect((border == 0).astype(np.uint8))
     if not w or not h:
         return 1

@@ -41,9 +41,10 @@ For verified multi-plate jobs with positive spacing, consolidation and a
 positive budget, the packer estimates a stopping target from the lowest
 height band. It reserves enclosed gaps too small for another connected
 body and measures how much must fit inside windows inset by 0, 1.5, 3 and
-3.5 mm. These windows do not change the printer margin. The largest
-demand divided by its corresponding window area, rounded up, gives a
-practical target. Continuous mesh placements may beat this raster estimate.
+3.5 mm. We chose these widths empirically from Tome and synthetic discs.
+They do not change the printer margin. We divide each demand by its
+window area and round the largest ratio up. This practical target can
+stop search above the true minimum for continuous mesh placements.
 
 Above the target, the packer tries one fewer plate at a time. It varies the first two
 pieces and uses successive halving, starting with six sweeps. The first
