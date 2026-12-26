@@ -12,6 +12,12 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-25 — [Independent hybrid budget](https://github.com/jaydee829/plate-packer/tree/feat/independent-hybrid-budget)
+
+Tome seed 0 on 9a051bc verified four plates (10/8/9/3) after 48 evaluations
+and 5,380 seconds. Halving never ran. ADR-025 separates the two deadlines.
+The original seed comparison stays on 9a051bc.
+
 ### 2026-12-25 — [Default hybrid search](https://github.com/jaydee829/plate-packer/pull/43)
 
 Integrated #32–#42, fixed pytest tool imports and enabled live halving,

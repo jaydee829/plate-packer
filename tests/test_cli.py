@@ -778,3 +778,54 @@ def test_hybrid_skip_reason(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     result = runner.invoke(app, ["pack", str(src), "--budget", "0"])
     assert result.exit_code == 0, result.output
     assert "Hybrid search skipped (greedy only)" in result.output
+
+
+@pytest.mark.parametrize(("extra", "expected"), [([], 37.5), (["--hybrid-budget", "11"], 11.0)])
+def test_hybrid_budget_starts_after_fine_packing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, extra: list[str], expected: float
+) -> None:
+    from typing import Any
+
+    import plate_packer.cli as cli
+    from plate_packer.improve import ImproveResult
+    from plate_packer.packer import Placement
+
+    src = _setup(tmp_path, monkeypatch, boxes=((22, 22, 5),) * 2)
+    with (tmp_path / "config.toml").open("a") as f:
+        print("hybrid_budget_s=37.5", file=f)
+    now = 100.0
+    deadlines = []
+
+    def slow(*args: Any, **kwargs: Any) -> ImproveResult:
+        nonlocal now
+        assert kwargs["budget_s"] == 3
+        now += 5000
+        return ImproveResult([Placement(i, i, 0, 0, 0.0) for i in range(2)], 1, 0, 0.0, 0.0)
+
+    def probe(*args: Any) -> tuple[list[Placement], str]:
+        deadlines.append(args[-1])
+        return [], "no handoff"
+
+    monkeypatch.setattr(cli, "monotonic", lambda: now)
+    monkeypatch.setattr(cli, "improve", slow)
+    monkeypatch.setattr("plate_packer.hybrid._proposal", probe)
+    result = runner.invoke(app, ["pack", str(src), "--budget", "3", *extra])
+    assert result.exit_code == 0, result.output
+    assert deadlines == [now + expected]
+
+
+def test_zero_hybrid_budget_keeps_improvement(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _setup(tmp_path, monkeypatch, boxes=((22, 22, 5),) * 2)
+    result = runner.invoke(app, ["pack", str(src), "--budget", "0.01", "--hybrid-budget", "0"])
+    assert result.exit_code == 0, result.output
+    assert "improvement:" in result.output
+    assert "Hybrid search skipped (zero hybrid budget)" in result.output
+
+
+@pytest.mark.parametrize("bad", ["-1", "nan", "inf"])
+def test_cli_rejects_invalid_hybrid_budget(tmp_path: Path, bad: str) -> None:
+    result = runner.invoke(app, ["pack", str(tmp_path), "--hybrid-budget", bad])
+    assert result.exit_code == 2
+    assert "finite" in result.output

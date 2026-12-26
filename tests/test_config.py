@@ -295,3 +295,11 @@ def test_straggler_moves_from_toml(tmp_path):
     cfg_file = tmp_path / "config.toml"
     cfg_file.write_text("[packing]\nstraggler_moves = false\n", encoding="utf-8")
     assert load_config(cfg_file).straggler_moves is False
+
+
+@pytest.mark.parametrize("value", ["-1", "inf", "nan", "true"])
+def test_invalid_hybrid_budget(tmp_path: Path, value: str) -> None:
+    path = tmp_path / "config.toml"
+    path.write_text(f"[packing]\nhybrid_budget_s={value}\n")
+    with pytest.raises(ValueError, match="hybrid_budget_s"):
+        load_config(path)

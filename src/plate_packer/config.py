@@ -1,5 +1,6 @@
 """Pack configuration: printer + packing + paths, from config.toml (all optional)."""
 
+import math
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -18,6 +19,7 @@ class PackConfig:
     footprints_dir: Path = Path("footprints")
     output_dir: Path = Path("plates")
     improve_budget_s: float = 2700.0
+    hybrid_budget_s: float = 2700.0
     min_improvement: float = 0.005
     patience: int = 30
     seed: int = 0
@@ -57,6 +59,8 @@ def load_config(path: Path | None = None) -> PackConfig:
         footprints_dir=Path(paths.get("footprints_dir", PackConfig.footprints_dir)),
         output_dir=Path(paths.get("output_dir", PackConfig.output_dir)),
         improve_budget_s=float(packing.get("improve_budget_s", PackConfig.improve_budget_s)),
+        # Preserve TOML booleans for validation. float(True) would silently allow one second.
+        hybrid_budget_s=packing.get("hybrid_budget_s", PackConfig.hybrid_budget_s),
         min_improvement=float(packing.get("min_improvement", PackConfig.min_improvement)),
         patience=int(packing.get("patience", PackConfig.patience)),
         seed=int(packing.get("seed", PackConfig.seed)),
@@ -104,6 +108,12 @@ def _validate(cfg: PackConfig) -> None:
         raise ValueError("packing.edge_margin_mm must be >= 0")
     if cfg.rotations < 1:
         raise ValueError("packing.rotations must be >= 1")
+    if (
+        type(cfg.hybrid_budget_s) not in (int, float)
+        or not math.isfinite(cfg.hybrid_budget_s)
+        or cfg.hybrid_budget_s < 0
+    ):
+        raise ValueError("packing.hybrid_budget_s must be finite and >= 0")
     if cfg.improve_budget_s < 0:
         raise ValueError("packing.improve_budget_s must be >= 0")
     if cfg.min_improvement < 0:
