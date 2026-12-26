@@ -769,7 +769,7 @@ def test_default_hybrid_rejects_impossible_consolidation(
     src = _setup(tmp_path, monkeypatch, boxes=((18, 18, 5),) * 4)
     result = runner.invoke(app, ["pack", str(src)])
     assert result.exit_code == 0, result.output
-    assert "no handoff, retained raster layout" in result.output
+    assert "geometry target 2 plate(s), target reached" in result.output
     assert (tmp_path / "plates" / "plate_02.stl").exists()
 
 
@@ -790,7 +790,7 @@ def test_hybrid_budget_starts_after_fine_packing(
     from plate_packer.improve import ImproveResult
     from plate_packer.packer import Placement
 
-    src = _setup(tmp_path, monkeypatch, boxes=((22, 22, 5),) * 2)
+    src = _setup(tmp_path, monkeypatch, boxes=((12, 12, 5),) * 2)
     with (tmp_path / "config.toml").open("a") as f:
         print("hybrid_budget_s=37.5", file=f)
     now = 100.0
@@ -808,6 +808,7 @@ def test_hybrid_budget_starts_after_fine_packing(
 
     monkeypatch.setattr(cli, "monotonic", lambda: now)
     monkeypatch.setattr(cli, "improve", slow)
+    monkeypatch.setattr("plate_packer.hybrid.monotonic", lambda: now)
     monkeypatch.setattr("plate_packer.hybrid._proposal", probe)
     result = runner.invoke(app, ["pack", str(src), "--budget", "3", *extra])
     assert result.exit_code == 0, result.output

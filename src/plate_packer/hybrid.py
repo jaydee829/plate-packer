@@ -1,4 +1,4 @@
-"""Try one fewer plate with a bounded raster search and preflighted FCL refinement."""
+"""Pursue a geometry-based target with a bounded raster search and preflighted FCL refinement."""
 
 import importlib
 from pathlib import Path
@@ -15,19 +15,16 @@ from plate_packer.loading import conservative_downsample
 from plate_packer.mesh_optimize import refine_with_groups
 from plate_packer.packer import Placement, seed_order
 from plate_packer.preflight import check_print
+from plate_packer.target import plate_target
 
 
-def _proposal(
+def _prepare(
     cfg: PackConfig,
     bodies: list[np.ndarray],
     fulls: list[np.ndarray],
     fields: list[np.ndarray],
     border: np.ndarray,
-    target: int,
-    deadline: float,
-) -> tuple[list[Placement], str]:
-    if monotonic() >= deadline:
-        return [], "budget expired"
+) -> tuple[Geometry, list[list[int]], int]:
     factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
     coarse = conservative_downsample(border, factor).copy()
     coarse[len(border) // factor :, :] = 1
@@ -40,12 +37,20 @@ def _proposal(
     ]
     fine, bc, ff, fc, z, zc = _prerotate_paired(bodies, fulls, angles, factor, fields)
     base = seed_order([v[0.0] for v in fine], cfg.ordering)
+    goal = plate_target(fine, z, border, cfg.working_res_mm)
     del fine, ff, z
     orders = paired_orders(base) if len(base) >= 3 else first_orders(base)
+    return Geometry(bc, fc, zc, coarse), orders, goal
+
+
+def _proposal(
+    cfg: PackConfig, geometry: Geometry, orders: list[list[int]], target: int, deadline: float
+) -> tuple[list[Placement], str]:
+    factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
     # Preserve the physical overlap area when changing the coarse grid.
     limit = round(1500 * (0.4 / cfg.coarse_res_mm) ** 2)
     for _, rows in halving(
-        Geometry(bc, fc, zc, coarse),
+        geometry,
         orders,
         target,
         cfg.z_bands,
@@ -77,13 +82,22 @@ def consolidate_hybrid(
     deadline: float,
 ) -> tuple[list[Placement], str]:
     """Return a checked improvement or the untouched raster layout."""
-    target = max(p.plate for p in baseline)
-    status = f"Hybrid search for {target} plate(s)"
+    best = baseline
+    status = "Hybrid search"
     try:
-        importlib.import_module("fcl")
-        proposal, detail = _proposal(cfg, bodies, fulls, fields, border, target, deadline)
-        status += f", {detail}"
-        if proposal:
+        if monotonic() >= deadline:
+            return baseline, status + ", budget expired, retained raster layout"
+        geometry, orders, goal = _prepare(cfg, bodies, fulls, fields, border)
+        status += f", geometry target {goal} plate(s)"
+        while (target := max(p.plate for p in best)) >= goal:
+            if monotonic() >= deadline:
+                status += ", budget expired"
+                break
+            importlib.import_module("fcl")
+            proposal, detail = _proposal(cfg, geometry, orders, target, deadline)
+            status += f", trying {target} plate(s), {detail}"
+            if not proposal:
+                break
             candidate = []
             for plate in sorted({p.plate for p in proposal}):
                 poses = [p for p in proposal if p.plate == plate]
@@ -97,13 +111,22 @@ def consolidate_hybrid(
             checks = check_print(files, candidate, cfg, fulls, origins, rafts, cuts, border=border)
             status += f", checked {checks['pairs_checked']} pairs"
             if checks["ok"]:
-                return candidate, status + ", accepted"
+                if max(p.plate for p in candidate) >= target:
+                    raise ValueError("proposal did not reduce plate count")
+                best = candidate
+                status += ", accepted"
+                continue
             failures = ", ".join(
                 f"{k}={len(checks[k])}"
                 for k in ("parts", "spacing", "containment", "shadow", "bands")
                 if checks[k]
             )
             status += f", preflight failed ({failures})"
+            break
+        else:
+            return best, status + ", target reached"
     except (ImportError, ValueError, RuntimeError, OSError, MemoryError) as exc:
         status += f", {type(exc).__name__} {exc}"
-    return baseline, status + ", retained raster layout"
+    return best, status + (
+        ", retained raster layout" if best is baseline else ", retained checked improvement"
+    )
