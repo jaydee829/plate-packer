@@ -802,15 +802,15 @@ def test_hybrid_budget_starts_after_fine_packing(
         now += 5000
         return ImproveResult([Placement(i, i, 0, 0, 0.0) for i in range(2)], 1, 0, 0.0, 0.0)
 
-    def probe(*args: Any) -> tuple[list[Placement], str]:
+    def probe(*args: Any) -> list[tuple[list[Placement], str]]:
         deadlines.append(args[-1])
-        return [], "no handoff"
+        return []
 
     monkeypatch.setattr(cli, "monotonic", lambda: now)
     monkeypatch.setattr(cli, "improve", slow)
     monkeypatch.setattr("plate_packer.hybrid.monotonic", lambda: now)
     monkeypatch.setattr("plate_packer.target.monotonic", lambda: now)
-    monkeypatch.setattr("plate_packer.hybrid._proposal", probe)
+    monkeypatch.setattr("plate_packer.hybrid._proposals", probe)
     result = runner.invoke(app, ["pack", str(src), "--budget", "3", *extra])
     assert result.exit_code == 0, result.output
     assert deadlines == [now + expected]

@@ -35,6 +35,8 @@ from 1h 23m to 4h 05m with no improvement. Leave them off for routine runs.
 | `rotations` | int | `8` | >= 1 | **Legacy.** Uniform rotation count for direct library `pack(rotations=)` calls; the CLI ignores it — the CLI's rotation set is shape-aware angles (`angle_cap`, `min_edge_frac`) unioned with the `safety_grid` backstop (ADR-012). |
 | `improve_budget_s` | float | `2700.0` | >= 0 | Coarse ordering time in seconds. Override with `--budget`. Zero selects greedy packing and skips hybrid search. |
 | `hybrid_budget_s` | float | `2700.0` | finite, >= 0 | Independent seconds for hybrid preparation and successive halving after raster packing. Override with `--hybrid-budget`. Zero skips this stage. The deadline is checked between sweeps. Fine packing, mesh refinement and preflight are outside both budgets. |
+| `hybrid_opening_retries` | int | `2` | >= 0 | Maximum additional mesh handoffs per target. Zero stops at the first handoff. Up to six alternative starting pairs and one fresh random walk compete for these slots. |
+| `hybrid_group_retries` | int | `2` | >= 0 | Maximum group reseatings per stalled plate per handoff. Zero keeps only the initial joint pose refinement. |
 | `min_improvement` | float | `0.005` | >= 0 | Cumulative coarse-fitness gain that resets the stall marker; smaller values make the search more patient with slow progress. |
 | `patience` | int | `30` | >= 1 | Coarse evaluations without `min_improvement` gain before the search stalls. With `restarts > 0` the stall triggers a restart instead of stopping, so patience is per-epoch (ADR-018). |
 | `seed` | int | `0` | — | RNG seed for the ordering search. Deterministic per seed when the stall stop fires before the budget (see key_facts.md). |

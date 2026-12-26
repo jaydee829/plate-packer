@@ -678,3 +678,25 @@ open meshes. Report warnings so the user can inspect slicer repairs.
 When omission of invalid source faces leaves an open surface, treat that
 opening as a warning. Compare the transformed result with the filtered
 source to detect loss of closure introduced during export.
+
+## ADR-028 — Retry blocked groups and discarded openings (2026-12-26)
+
+Keep the first handoff unchanged. When a plate stalls, probe the first
+blocker and the neighbor it obstructs as another pair. Reseat each group
+independently from the original stall. Stop on clearance or a repeated
+pair. By default try at most two distinct reseatings per plate.
+
+On rejection, resume the opening with the smallest initial overlap among
+first-round eliminations. This reserves a chance for slow starts because
+ranking by minimum overlap favors orders that received more sweeps.
+Fill the rest of six slots by best observed overlap. Keep reversed starts
+eligible because order can change placements. Skip equivalent proposals
+after normalizing plate labels. Finally allow a fresh walk on the original
+order with the next seed. Default to two additional mesh handoffs per
+target. Charge resumed sweeps against the remaining coarse budget, pausing
+it during mesh work between attempts at the same target. The original
+deadline still limits subsequent plate reductions.
+
+Keep ADR-027 as the acceptance gate. Only replace the incumbent and export
+hashes together after successful preflight. The retry policy was informed
+by known Tome failures. Measure generalization on unseen seeds separately.

@@ -157,6 +157,95 @@ class Trial:
     history: list[int]
     error: str | None = None
     proposal: list[Placement] | None = None
+    restarted: bool = False
+
+
+def _pose_key(poses: list[Placement]) -> tuple:
+    # Contact scores and plate labels do not affect refinement.
+    plates: dict[int, int] = {}
+    return tuple(
+        (p.piece, plates.setdefault(p.plate, len(plates)), p.row, p.col, p.angle)
+        for p in sorted(poses, key=lambda p: p.piece)
+    )
+
+
+def _reserve_orders(
+    orders: list[list[int]], histories: list[list[int]], winner: int, initial: int
+) -> list[int]:
+    """Give one slow start a second chance before revisiting the runners-up."""
+    ranked = sorted(
+        (i for i in range(len(orders)) if i != winner),
+        key=lambda i: (min(histories[i], default=float("inf")), i),
+    )
+    if len(histories[winner]) > initial + 1:
+        # Ranking by best loss favors paths that got more sweeps. Use
+        # construction quality alone for one path lost at the first cut.
+        dropped = [i for i in ranked if len(histories[i]) == initial + 1]
+        if dropped:
+            slow = min(dropped, key=lambda i: (histories[i][0], i))
+            ranked.remove(slow)
+            ranked.insert(0, slow)
+    return ranked[:6]
+
+
+def _standby(
+    orders: list[list[int]],
+    histories: list[list[int]],
+    paths: list[Iterator[tuple[list[Placement] | None, int]]],
+    winner: int,
+    primary: list[Placement],
+    observed: list[Placement],
+    initial: int,
+    handoff: int,
+    deadline: float | None,
+    retries: int,
+    restart: Iterator[tuple[list[Placement] | None, int]],
+) -> Iterator[tuple[int, list[Trial]]]:
+    """Resume promising discarded openings, then diversify the winner's random moves."""
+    emitted = {_pose_key(primary)}
+    active = _reserve_orders(orders, histories, winner, initial)
+    paths[winner] = restart
+    histories[winner] = []
+    active.append(winner)
+    # Allow up to 16 initial batches per reserve. Once below the handoff
+    # threshold, keep the best snapshot during two more batches.
+    for i in active:
+        history = histories[i]
+        best = None
+        end = len(history) + 16 * initial
+        while len(history) < end:
+            if deadline is not None and monotonic() >= deadline:
+                break
+            try:
+                layout, loss = next(paths[i])
+            except (ValueError, StopIteration):
+                break
+            history.append(loss)
+            if loss <= handoff and (best is None or loss < best.history[-1]):
+                if best is None:
+                    end = len(history) + 2 * initial
+                best = Trial(
+                    orders[i],
+                    None,
+                    history.copy(),
+                    proposal=layout or observed.copy(),
+                    restarted=i == winner,
+                )
+            if layout is not None:
+                break
+        if best is not None and best.proposal:
+            key = _pose_key(best.proposal)
+            if key not in emitted:
+                emitted.add(key)
+                paused = monotonic()
+                yield len(history) - 1, [best]
+                retries -= 1
+                if not retries:
+                    return
+                if deadline is not None:
+                    deadline += monotonic() - paused
+        if deadline is not None and monotonic() >= deadline:
+            return
 
 
 def halving(
@@ -170,6 +259,7 @@ def halving(
     verify: Callable[[list[Placement]], None] | None = None,
     *,
     handoff: int | None = None,
+    retries: int = 0,
     deadline: float | None = None,
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Double cumulative rounds while retaining the better half, rounded up.
@@ -177,7 +267,9 @@ def halving(
     Each generator preserves the current layout, penalties and RNG. Rank by
     minimum observed overlap, then by current overlap, then original index.
     Rejected layouts are logged and excluded from promotion.
-    With handoff set, stop at the first crossing and return only a proposal.
+    With handoff set, yield the first proposal immediately. Continuing the
+    iterator requests up to retries more proposals. Mesh work between
+    handoffs does not consume the coarse search allowance.
     For n starts the maximum budget is initial times the next power of two at least n.
     """
     if initial < 1 or not orders:
@@ -214,7 +306,24 @@ def halving(
                                 orders[i], None, history.copy(), proposal=layout or observed.copy()
                             )
                         )
+                        paused = monotonic()
                         yield budget, rows
+                        if retries > 0:
+                            if deadline is not None:
+                                deadline += monotonic() - paused
+                            yield from _standby(
+                                orders,
+                                histories,
+                                paths,
+                                i,
+                                layout or observed.copy(),
+                                observed,
+                                initial,
+                                handoff,
+                                deadline,
+                                retries,
+                                _trajectory(g, orders[i], plates, count, seed + 1, capture),
+                            )
                         return
                     if layout is not None:
                         if verify is not None:
