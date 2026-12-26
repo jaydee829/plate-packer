@@ -59,6 +59,7 @@ def load_config(path: Path | None = None) -> PackConfig:
         footprints_dir=Path(paths.get("footprints_dir", PackConfig.footprints_dir)),
         output_dir=Path(paths.get("output_dir", PackConfig.output_dir)),
         improve_budget_s=float(packing.get("improve_budget_s", PackConfig.improve_budget_s)),
+        # Preserve TOML booleans for validation. float(True) would silently allow one second.
         hybrid_budget_s=packing.get("hybrid_budget_s", PackConfig.hybrid_budget_s),
         min_improvement=float(packing.get("min_improvement", PackConfig.min_improvement)),
         patience=int(packing.get("patience", PackConfig.patience)),

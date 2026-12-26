@@ -643,5 +643,8 @@ Supersedes only the shared deadline in ADR-024. The seed 0 Tome baseline
 reached halving 2,476 seconds after the deadline because fine packing
 consumed the remaining time. Start a fresh clock after raster packing.
 Allow 2,700 seconds by default, matching the ordering allowance and
-exceeding the prior 1,631-second Tome halving run. This is an initial estimate. Stop between sweeps. Once a proposal is handed
-off, allow refinement and preflight to finish. Preserve greedy-only mode.
+exceeding the prior 1,631-second Tome halving run. Both timed stages
+together can now take about 90 minutes at defaults, plus sweep overrun
+and untimed work. Hybrid preparation consumes the second allowance.
+Check the deadline between sweeps and allow refinement and preflight
+to finish after handoff. Preserve greedy-only mode.

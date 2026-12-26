@@ -207,7 +207,7 @@ def pack_command(
     hybrid_budget: float | None = typer.Option(
         None,
         "--hybrid-budget",
-        help="Seconds for halving after raster packing (0 disables hybrid search). "
+        help="Seconds for hybrid prep and halving after raster packing (0 disables both). "
         "Mesh refinement and preflight run outside this budget.",
     ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
@@ -581,7 +581,7 @@ def pack_command(
             plate_mask,
             monotonic() + cfg.hybrid_budget_s,
         )
-        hybrid_line += f" (halving budget {cfg.hybrid_budget_s:g} s)"
+        hybrid_line += f" (hybrid budget {cfg.hybrid_budget_s:g} s)"
         typer.echo(hybrid_line)
     # Stage 4: exact transforms + export. When support-aware, the placement
     # anchor (row, col) lives in the FULL-shadow frame (rotate_pair's shared
