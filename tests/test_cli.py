@@ -832,3 +832,33 @@ def test_cli_rejects_invalid_hybrid_budget(tmp_path: Path, bad: str) -> None:
     result = runner.invoke(app, ["pack", str(tmp_path), "--hybrid-budget", bad])
     assert result.exit_code == 2
     assert "finite" in result.output
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_only_preflighted_bytes_inherit_hybrid_acceptance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    from typing import Any
+
+    import plate_packer.cli as cli
+    from plate_packer.improve import ImproveResult
+    from plate_packer.packer import Placement
+
+    src = _setup(tmp_path, monkeypatch)
+    baseline = [Placement(i, i, 0, 0, 0.0) for i in range(2)]
+    monkeypatch.setattr(cli, "improve", lambda *a, **kw: ImproveResult(baseline, 1, 0, 0.0, 0.0))
+    writer = cli.export_plates
+
+    def write(*args: Any, **kwargs: Any) -> list[Path]:
+        paths = writer(*args, **kwargs)
+        if changed:
+            with paths[0].open("r+b") as stream:
+                stream.write(b"altered header")
+        return paths
+
+    monkeypatch.setattr(cli, "export_plates", write)
+    result = runner.invoke(app, ["pack", str(src)])
+    assert result.exit_code == int(changed), result.output
+    assert (
+        "differs from hybrid preflight" if changed else "match hybrid mesh preflight"
+    ) in result.output

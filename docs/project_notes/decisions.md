@@ -663,3 +663,14 @@ edge-connected main body. Independently minimize interior area over fitting
 angles and translations per piece. Take the strongest ratio across windows
 and plain body area. On Tome the 3 mm window gave 2.036 plate equivalents
 versus 1.850 for body area alone. No universal waste percentage is assumed.
+
+## ADR-027 — Verify hybrid reductions on the exported geometry (2026-12-26)
+
+Supersedes ADR-024's band veto for default hybrid reductions only. In Tome
+seed 0 all 136 pairs cleared FCL spacing, while all three plates conflicted
+in projection. Check the temporary export, warn about inherited mesh defects,
+screen possible enclosure in both directions after refinement and require
+identical final bytes. Keep bounds, shadow, FCL clearance and unresolved
+containment as blockers. Preserve strict raster and local mode behavior.
+The exterior screen is conservative around surfaces and can leak through
+open meshes. Report warnings so the user can inspect slicer repairs.

@@ -231,6 +231,7 @@ def test_hybrid_accepts_only_after_mesh_preflight(
             raise OSError("temporary disk full")
 
         monkeypatch.setattr("plate_packer.preflight.export_plates", full_disk)
+    hashes: list[str] = []
     moved, report = consolidate_hybrid(
         [path, path],
         poses,
@@ -243,9 +244,12 @@ def test_hybrid_accepts_only_after_mesh_preflight(
         [m * 3 for m in masks],
         np.zeros((80, 120), np.uint8),
         deadline=float("inf"),
+        accepted_hashes=hashes,
     )
     if fail_export:
+        assert not hashes
         assert moved is poses and "temporary disk full" in report
         return
     assert [p.plate for p in moved] == [0, 0], report
     assert "checked 1 pairs, accepted" in report
+    assert len(hashes) == 1 and len(hashes[0]) == 64

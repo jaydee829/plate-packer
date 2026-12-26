@@ -9,14 +9,16 @@ import numpy as np
 import trimesh
 
 from plate_packer.config import PackConfig
+from plate_packer.containment import screen_pairs
 from plate_packer.export import (
+    BandCollisionError,
     export_plates,
     placement_transform,
     read_stl_triangles,
     verify_export_bands,
     verify_plate,
 )
-from plate_packer.footprint_io import CANONICAL_RES_MM
+from plate_packer.footprint_io import CANONICAL_RES_MM, file_sha256
 from plate_packer.mesh_audit import _gap
 from plate_packer.packer import Placement, rotate_mask
 
@@ -118,6 +120,7 @@ def check_print(
     cuts: np.ndarray,
     *,
     border: np.ndarray | None = None,
+    hybrid: bool = False,
 ) -> dict:
     """Audit the exact merged output without publishing any candidate files."""
     n = len(files)
@@ -156,10 +159,13 @@ def check_print(
     result: dict = dict(
         ok=False, pairs_checked=0, parts=[], spacing=[], containment=[], shadow=[], bands=[]
     )
+    if hybrid:
+        result.update(warnings=[], screened=0, hashes=[])
     with TemporaryDirectory() as folder:
-        paths = export_plates(files, layout, transforms, Path(folder))
+        paths = export_plates(files, layout, transforms, Path(folder), finite_only=hybrid)
         for plate, path in enumerate(paths):
             parts: dict[int, Part] = {}
+            pending = []
             tris = read_stl_triangles(path)
             occ = np.zeros(shape, np.uint8)
             offset = 0
@@ -169,12 +175,28 @@ def check_print(
                     continue
                 i = p.piece
                 occ[p.row : p.row + len(mask), p.col : p.col + mask.shape[1]] |= mask
-                count = len(read_stl_triangles(files[i]))
+                source = read_stl_triangles(files[i])
+                count = len(source)
+                omitted = 0
+                if hybrid:
+                    finite = np.isfinite(source).all(axis=(1, 2))
+                    omitted = count - int(finite.sum())
+                    count -= omitted
                 segments.append((files[i].name, count, raft_cuts[i]))
                 part = inspect_part(tris[offset : offset + count], cfg, raft_cuts[i])
                 parts[i] = part
                 offset += count
-                if not part.ok:
+                inherited = False
+                if hybrid:
+                    # A newly opened mesh still blocks export. Compare only
+                    # against the same finite source faces used by the writer.
+                    inherited = not part.watertight and not _components(source[finite])[1]
+                    if omitted or inherited:
+                        result["warnings"].append(
+                            dict(piece=i, nonfinite=omitted, open_mesh=inherited)
+                        )
+                del source
+                if not part.ok and not (inherited and part.in_bounds and not part.nonfinite):
                     result["parts"].append(
                         dict(
                             piece=i,
@@ -198,9 +220,23 @@ def check_print(
                 if gap is not None and gap < cfg.spacing_mm:
                     result["spacing"].append(dict(i=i, j=j, gap_mm=gap))
                 if possible_containment(a, b, fused) or possible_containment(b, a, fused):
-                    result["containment"].append([i, j])
+                    if hybrid:
+                        pending.append((i, j))
+                    else:
+                        result["containment"].append([i, j])
             if len(parts) > 1:
                 del a, b
+            if hybrid:
+                result["hashes"].append(file_sha256(path))
+                if pending and not any(result[k] for k in ("parts", "spacing", "containment")):
+                    result["screened"] += len(pending)
+                    result["containment"].extend(
+                        screen_pairs(
+                            {i: p.full for i, p in parts.items()},
+                            {i: p.cut for i, p in parts.items()},
+                            pending,
+                        )
+                    )
             del part, parts
             outside = verify_plate(tris, occ, res, cfg.plate_mm, cfg.spacing_mm)
             if outside:
@@ -208,9 +244,11 @@ def check_print(
             try:
                 verify_export_bands(tris, segments, cuts, res, cfg.plate_mm, cfg.spacing_mm)
             except ValueError as exc:
+                if hybrid and not isinstance(exc, BandCollisionError):
+                    raise
                 result["bands"].append(dict(plate=plate + 1, error=str(exc)))
             del tris
-    result["ok"] = not any(
-        result[k] for k in ("parts", "spacing", "containment", "shadow", "bands")
-    )
+    result["ok"] = not any(result[k] for k in ("parts", "spacing", "containment", "shadow"))
+    if not hybrid and result["bands"]:
+        result["ok"] = False
     return result
