@@ -115,3 +115,14 @@ def test_unpredicted_shadow_cannot_inherit_mesh_acceptance(tmp_path: Path) -> No
     )
     assert result["shadow"] and not result["ok"]
     assert not result["hashes"]
+
+
+def test_open_top_can_leak_to_the_exterior() -> None:
+    from plate_packer.containment import exterior, probe
+
+    box = trimesh.creation.box(extents=[4, 4, 4])
+    center = np.zeros((1, 3))
+    assert probe(exterior(box.triangles, 0.2), center).item() == 2
+    # Slicer repair could close this opening. Screening cannot predict that repair.
+    opened = box.triangles[box.face_normals[:, 2] < 1]
+    assert probe(exterior(opened, 0.2), center).item() == 0
