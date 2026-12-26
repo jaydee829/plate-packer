@@ -681,6 +681,8 @@ source to detect loss of closure introduced during export.
 
 ## ADR-028 — Retry blocked groups and discarded openings (2026-12-26)
 
+Experimental defaults based on Tome seeds 1 and 2.
+
 Keep the first handoff unchanged. When a plate stalls, probe the first
 blocker and the neighbor it obstructs as another pair. Reseat each group
 independently from the original stall. Stop on clearance or a repeated

@@ -107,22 +107,16 @@ def test_retry_limits_are_nonnegative_integers(bad: object) -> None:
 
 
 def test_retry_only_after_rejection_keeps_accepted_hashes(monkeypatch: pytest.MonkeyPatch) -> None:
-    from collections.abc import Iterator
-    from types import SimpleNamespace
-
     from plate_packer import hybrid
 
     masks = [np.ones((8, 8), np.uint8)] * 2
     original = [Placement(i, i, 0, 0, 0.0) for i in range(2)]
     seen = []
 
-    def proposals(*args: object) -> Iterator[tuple[list[Placement], str]]:
-        for attempt in (1, 2):
-            yield [replace(p, plate=0, row=attempt) for p in original], str(attempt)
-        pytest.fail("search continued after a checked success")
-
+    # Exercise real coarse preparation, halving, scaling and group dispatch.
+    # Only the expensive mesh solve and print checks use simulated results.
     def check(files: list, ps: list[Placement], *args: object, **kwargs: object) -> dict:
-        seen.append(ps[0].row)
+        seen.append(ps)
         return dict(
             ok=len(seen) == 2,
             spacing=[1] if len(seen) == 1 else [],
@@ -134,14 +128,9 @@ def test_retry_only_after_rejection_keeps_accepted_hashes(monkeypatch: pytest.Mo
             hashes=[str(len(seen))],
         )
 
-    monkeypatch.setattr(hybrid, "_proposals", proposals)
     monkeypatch.setattr(hybrid, "check_print", check)
     monkeypatch.setattr(
-        hybrid,
-        "refine_with_groups",
-        lambda f, ps, *args, **kw: SimpleNamespace(
-            poses=ps, group=[], attempts=[], has_contact=False
-        ),
+        opt, "_solve_iterative", lambda f, ps, *args: opt._Trial(ps, (0, 0, 0.0), None)
     )
     hashes = []
     result, status = hybrid.consolidate_hybrid(
@@ -158,7 +147,8 @@ def test_retry_only_after_rejection_keeps_accepted_hashes(monkeypatch: pytest.Mo
         float("inf"),
         accepted_hashes=hashes,
     )
-    assert seen == [1, 2] and hashes == ["2"] and result[0].row == 2
+    assert len(seen) == 2 and seen[0] != seen[1]
+    assert hashes == ["2"] and result == seen[1]
     assert "target reached" in status
 
 
