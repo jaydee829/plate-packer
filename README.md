@@ -6,7 +6,7 @@ Packs pre-supported resin (MSLA) models onto build plates using **true irregular
 
 ## Approach
 
-- **Footprint = vertical shadow**: every triangle of the supported mesh (model + supports + raft) projected onto XY — provably collision-safe.
+- **Footprints** project the supported mesh onto XY for search. Hybrid verification checks the final triangle geometry.
 - **Raster, not vector**: footprints are binary masks; no polygon clipping, so non-manifold meshes are fine.
 - **Collision via FFT cross-correlation**: one convolution per rotation evaluates every translation at once; "doesn't fit" is provable, not a timeout.
 - **Open formats only**: input is supported STL/OBJ (e.g. Lychee "Export 3D Asset"); output is one merged STL per plate.
@@ -63,8 +63,27 @@ temporarily write a second set of STLs. The report records the handoff and
 whether each proposal passed preflight. Accepted reductions share the same
 deadline. Search stops at the target, on a failed attempt, or on timeout.
 The last accepted layout (or the original raster layout) proceeds to
-normal export verification. Surface clearance alone is
-insufficient for acceptance.
+export verification.
+
+For hybrid reductions, the packer checks a temporary STL export against the
+bed limits, shadow prediction and requested FCL clearance. It omits nonfinite
+source faces, then compares the remaining input surface to the output.
+An opening caused by omitting invalid faces counts as a source warning.
+Inspect warnings in your slicer. If the remaining finite source was closed
+but the transformed surface opens, acceptance fails. Empty geometry and
+invalid transforms also block acceptance. Using `--no-verify` skips hybrid search.
+
+After refinement, component bounds identify possible containment. A 0.2 mm
+voxel screen checks those pairs in both directions for vertices in possible surface
+cells or enclosed space. Near misses can trigger review at small clearances. When both rafts can fuse, contact at or below the higher
+raft cut is allowed. Unresolved hits block acceptance. Open meshes may leak
+during this screen and slicer repairs can change geometry. Passing the screen
+does not certify printability.
+
+A four-band projection can overlap even when the actual bodies are clear.
+Band collisions are diagnostic only for a hybrid reduction passing these
+checks. The final STL hashes must match the temporary exports exactly.
+Raster fallback and explicit local mesh modes retain their strict checks.
 
 Use `--no-hybrid` for raster packing alone, `--budget 0` for greedy packing,
 or `z_bands = 1` in [packing] for the original XY search. See the
