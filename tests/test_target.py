@@ -39,6 +39,7 @@ def test_openings_small_guests_and_empty_bands() -> None:
 def test_stop_after_checked_steps(monkeypatch: pytest.MonkeyPatch, ok: bool) -> None:
     calls = []
     monkeypatch.setattr(hybrid, "monotonic", lambda: 1.0)
+    monkeypatch.setattr("plate_packer.target.monotonic", lambda: 1.0)
 
     def proposal(*args: object) -> tuple[list[Placement], str]:
         n = args[-2]
@@ -93,3 +94,16 @@ def test_fit_and_minimum_over_orientations_with_margin() -> None:
     assert plate_target(v, v, border, 1.0) == 1
     variants[90.0] = np.ones((1, 11), np.uint8)
     assert plate_target(v, v, border, 1.0) == 2
+
+
+def test_target_aborts_before_second_pass(monkeypatch: pytest.MonkeyPatch) -> None:
+    ticks = iter([0.0, 2.0])
+    monkeypatch.setattr("plate_packer.target.monotonic", lambda: next(ticks))
+    v = [{0.0: np.ones((6, 6), np.uint8)}]
+    with pytest.raises(TimeoutError, match="budget expired"):
+        plate_target(v, v, np.zeros((8, 8), np.uint8), 1.0, deadline=1.0)
+
+
+def test_no_fitting_angle_disables_early_stop() -> None:
+    v = [{0.0: np.ones((12, 12), np.uint8)}] * 2
+    assert plate_target(v, v, np.zeros((11, 12), np.uint8), 1.0) == 1

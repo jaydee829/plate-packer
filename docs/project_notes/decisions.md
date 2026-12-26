@@ -648,3 +648,18 @@ together can now take about 90 minutes at defaults, plus sweep overrun
 and untimed work. Hybrid preparation consumes the second allowance.
 Check the deadline between sweeps and allow refinement and preflight
 to finish after handoff. Preserve greedy-only mode.
+
+## ADR-026 — Stop hybrid search at a geometry-based target (2026-12-26)
+
+Keep ADR-025's single hybrid deadline across successive one-plate reductions.
+Each step must pass the existing mesh and export preflight before replacing
+the incumbent. Stop at the first failed step or once the incumbent reaches
+the rounded raster estimate. This can skip feasible continuous placements
+below the estimate. We accept that trade-off to avoid expensive attempts
+after reaching a plausible minimum. The target never certifies a layout.
+
+In the fine lowest band, reserve only enclosed pockets smaller than every
+edge-connected main body. Independently minimize interior area over fitting
+angles and translations per piece. Take the strongest ratio across windows
+and plain body area. On Tome the 3 mm window gave 2.036 plate equivalents
+versus 1.850 for body area alone. No universal waste percentage is assumed.

@@ -763,7 +763,7 @@ def test_pack_report_contains_restart_summary(tmp_path, monkeypatch):
     assert ", restarts " in result.output
 
 
-def test_default_hybrid_rejects_impossible_consolidation(
+def test_default_hybrid_stops_at_raster_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     src = _setup(tmp_path, monkeypatch, boxes=((18, 18, 5),) * 4)
@@ -809,10 +809,12 @@ def test_hybrid_budget_starts_after_fine_packing(
     monkeypatch.setattr(cli, "monotonic", lambda: now)
     monkeypatch.setattr(cli, "improve", slow)
     monkeypatch.setattr("plate_packer.hybrid.monotonic", lambda: now)
+    monkeypatch.setattr("plate_packer.target.monotonic", lambda: now)
     monkeypatch.setattr("plate_packer.hybrid._proposal", probe)
     result = runner.invoke(app, ["pack", str(src), "--budget", "3", *extra])
     assert result.exit_code == 0, result.output
     assert deadlines == [now + expected]
+    assert "no handoff, retained raster layout" in result.output
 
 
 def test_zero_hybrid_budget_keeps_improvement(

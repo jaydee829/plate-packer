@@ -24,6 +24,7 @@ def _prepare(
     fulls: list[np.ndarray],
     fields: list[np.ndarray],
     border: np.ndarray,
+    deadline: float,
 ) -> tuple[Geometry, list[list[int]], int]:
     factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
     coarse = conservative_downsample(border, factor).copy()
@@ -37,7 +38,7 @@ def _prepare(
     ]
     fine, bc, ff, fc, z, zc = _prerotate_paired(bodies, fulls, angles, factor, fields)
     base = seed_order([v[0.0] for v in fine], cfg.ordering)
-    goal = plate_target(fine, z, border, cfg.working_res_mm)
+    goal = plate_target(fine, z, border, cfg.working_res_mm, deadline=deadline)
     del fine, ff, z
     orders = paired_orders(base) if len(base) >= 3 else first_orders(base)
     return Geometry(bc, fc, zc, coarse), orders, goal
@@ -87,13 +88,14 @@ def consolidate_hybrid(
     try:
         if monotonic() >= deadline:
             return baseline, status + ", budget expired, retained raster layout"
-        geometry, orders, goal = _prepare(cfg, bodies, fulls, fields, border)
+        importlib.import_module("fcl")
+        geometry, orders, goal = _prepare(cfg, bodies, fulls, fields, border, deadline)
         status += f", geometry target {goal} plate(s)"
+        # The last zero-based plate index equals the next smaller plate count.
         while (target := max(p.plate for p in best)) >= goal:
             if monotonic() >= deadline:
                 status += ", budget expired"
                 break
-            importlib.import_module("fcl")
             proposal, detail = _proposal(cfg, geometry, orders, target, deadline)
             status += f", trying {target} plate(s), {detail}"
             if not proposal:

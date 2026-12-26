@@ -1,5 +1,7 @@
 """Estimate a hybrid stopping target from mandatory lowest-band raster area."""
 
+from time import monotonic
+
 import cv2
 import numpy as np
 
@@ -34,6 +36,7 @@ def _least(s: np.ndarray, height: int, width: int, r: int) -> int:
     # A mask that cannot span opposite strips can slide to one edge
     # without increasing its interior load. Otherwise try every offset.
     h, w = s.shape[0] - 1, s.shape[1] - 1
+    # Enumerating requires L-n < 2*r, bounding each axis by twice the rim.
     y, x = [
         np.array([0, L - n]) if n <= L - 2 * r else np.arange(L - n + 1)
         for L, n in ((height, h), (width, w))
@@ -45,7 +48,14 @@ def _least(s: np.ndarray, height: int, width: int, r: int) -> int:
     return int((s[hi, right] - s[lo, right] - s[hi, left] + s[lo, left]).min())
 
 
-def plate_target(bodies: Variants, fields: Variants, border: np.ndarray, res_mm: float) -> int:
+def plate_target(
+    bodies: Variants,
+    fields: Variants,
+    border: np.ndarray,
+    res_mm: float,
+    *,
+    deadline: float = float("inf"),
+) -> int:
     """Round up the strongest interior demand across measuring windows.
 
     The outer strips remain usable. Every part independently chooses its
@@ -67,6 +77,8 @@ def plate_target(bodies: Variants, fields: Variants, border: np.ndarray, res_mm:
         cores = []
         smallest = h * w
         for angle, b in variants.items():
+            if monotonic() >= deadline:
+                raise TimeoutError("hybrid budget expired during target calculation")
             if b.shape[0] > h or b.shape[1] > w:
                 continue
             a = ((z[angle] & 1) & (b != 0)).astype(np.uint8)
@@ -82,6 +94,8 @@ def plate_target(bodies: Variants, fields: Variants, border: np.ndarray, res_mm:
     for cores in pieces:
         best = caps.copy()
         for (rows, cols), bits in cores:
+            if monotonic() >= deadline:
+                raise TimeoutError("hybrid budget expired during target calculation")
             core = np.unpackbits(bits, count=rows * cols).reshape(rows, cols)
             s = cv2.integral(_reserve(core, minimum), sdepth=cv2.CV_64F)
             for i, r in enumerate(rims):
