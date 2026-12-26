@@ -11,7 +11,6 @@ from plate_packer.preflight import check_print
 
 
 def test_mesh_acceptance_distinguishes_enclosure_from_overhang(tmp_path: Path) -> None:
-
     cfg = PackConfig(plate_mm=(16.0, 16.0), spacing_mm=0.5, z_bands=2)
     outer = tmp_path / "outer.stl"
     inner = tmp_path / "inner.stl"
@@ -96,3 +95,23 @@ def test_containment_uses_both_raft_cuts_only_for_fused_pairs() -> None:
     parts[0] = trimesh.creation.box(extents=[3, 3, 3]).apply_translation([0, 0, 1.5]).triangles
     parts[1] = (foot + inner.apply_translation([0, 0, 1])).triangles
     assert screen_pairs(parts, {0: 1.25, 1: 0.5}, [(0, 1)]) == [[0, 1]]
+
+
+def test_unpredicted_shadow_cannot_inherit_mesh_acceptance(tmp_path: Path) -> None:
+    cfg = PackConfig(plate_mm=(12.0, 8.0), spacing_mm=0.5, z_bands=2)
+    path = tmp_path / "box.stl"
+    trimesh.creation.box(extents=[2, 2, 2]).apply_translation([0, 0, 1]).export(path)
+    mask = np.ones((27, 27), np.uint8)
+    mask[10:18, 10:18] = 0
+    result = check_print(
+        [path],
+        [Placement(0, 0, 10, 10, 0.0)],
+        cfg,
+        [mask],
+        [(-1.3, -1.3)],
+        [0.0],
+        np.array([1.0]),
+        hybrid=True,
+    )
+    assert result["shadow"] and not result["ok"]
+    assert not result["hashes"]

@@ -674,3 +674,7 @@ identical final bytes. Keep bounds, shadow, FCL clearance and unresolved
 containment as blockers. Preserve strict raster and local mode behavior.
 The exterior screen is conservative around surfaces and can leak through
 open meshes. Report warnings so the user can inspect slicer repairs.
+
+When omission of invalid source faces leaves an open surface, treat that
+opening as a warning. Compare the transformed result with the filtered
+source to detect loss of closure introduced during export.

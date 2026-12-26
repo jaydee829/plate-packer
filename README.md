@@ -68,13 +68,14 @@ export verification.
 For hybrid reductions, the packer checks a temporary STL export against the
 bed limits, shadow prediction and requested FCL clearance. It omits nonfinite
 source faces, then compares the remaining input surface to the output.
-It warns about gaps or inconsistent winding already present after filtering.
-Inspect warnings in your slicer. A newly open surface from a closed source,
-empty geometry or an invalid transform still blocks acceptance.
+An opening caused by omitting invalid faces counts as a source warning.
+Inspect warnings in your slicer. If the remaining finite source was closed
+but the transformed surface opens, acceptance fails. Empty geometry and
+invalid transforms also block acceptance. Using `--no-verify` skips hybrid search.
 
 After refinement, component bounds identify possible containment. A 0.2 mm
-voxel screen checks those pairs in both directions for vertices on or inside
-the opposing surface. When both rafts can fuse, contact at or below the higher
+voxel screen checks those pairs in both directions for vertices in possible surface
+cells or enclosed space. Near misses can trigger review at small clearances. When both rafts can fuse, contact at or below the higher
 raft cut is allowed. Unresolved hits block acceptance. Open meshes may leak
 during this screen and slicer repairs can change geometry. Passing the screen
 does not certify printability.

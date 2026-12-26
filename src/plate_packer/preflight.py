@@ -226,17 +226,15 @@ def check_print(
                         result["containment"].append([i, j])
             if len(parts) > 1:
                 del a, b
-            if hybrid:
-                result["hashes"].append(file_sha256(path))
-                if pending and not any(result[k] for k in ("parts", "spacing", "containment")):
-                    result["screened"] += len(pending)
-                    result["containment"].extend(
-                        screen_pairs(
-                            {i: p.full for i, p in parts.items()},
-                            {i: p.cut for i, p in parts.items()},
-                            pending,
-                        )
+            if pending and not any(result[k] for k in ("parts", "spacing", "containment")):
+                result["screened"] += len(pending)
+                result["containment"].extend(
+                    screen_pairs(
+                        {i: p.full for i, p in parts.items()},
+                        {i: p.cut for i, p in parts.items()},
+                        pending,
                     )
+                )
             del part, parts
             outside = verify_plate(tris, occ, res, cfg.plate_mm, cfg.spacing_mm)
             if outside:
@@ -248,7 +246,9 @@ def check_print(
                     raise
                 result["bands"].append(dict(plate=plate + 1, error=str(exc)))
             del tris
-    result["ok"] = not any(result[k] for k in ("parts", "spacing", "containment", "shadow"))
-    if not hybrid and result["bands"]:
-        result["ok"] = False
+        result["ok"] = not any(result[k] for k in ("parts", "spacing", "containment", "shadow"))
+        if not hybrid and result["bands"]:
+            result["ok"] = False
+        if hybrid and result["ok"]:
+            result["hashes"] = [file_sha256(path) for path in paths]
     return result
