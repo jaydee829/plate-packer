@@ -1,7 +1,7 @@
 """Opt-in coordinated mesh refinement of a proposed plate consolidation."""
 
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import cache
 from itertools import combinations, product
 from math import ceil, cos, radians, sin
@@ -19,7 +19,7 @@ from plate_packer.diagnostics import Geometry
 from plate_packer.export import placement_transform
 from plate_packer.feedback import _move, conflicts
 from plate_packer.mesh_audit import _manager, _near, _surface
-from plate_packer.mesh_groups import select_group
+from plate_packer.mesh_groups import group_candidates
 from plate_packer.packer import Placement, rotate_bands, rotate_mask, rotate_pair
 from plate_packer.preflight import check_print
 
@@ -308,6 +308,14 @@ class _Trial:
     score: tuple[float, float, float]
     pair: tuple[int, int] | None
 
+    @property
+    def has_contact(self) -> bool:
+        # Before a complete scan, _iterative only records a pair if the
+        # probe detected contact. A missing plane alone is inconclusive.
+        if not np.isfinite(self.score[0]):
+            return self.pair is not None
+        return self.score[0] > 0
+
 
 def _iterative(
     bodies: list[_Body],
@@ -401,6 +409,8 @@ class GroupResult:
     pair: tuple[int, int] | None
     group: list[int]
     seed: list[Placement] | None
+    attempts: list[list[int]] = field(default_factory=list)
+    has_contact: bool = False
 
 
 def _solve_iterative(
@@ -429,13 +439,16 @@ def refine_with_groups(
     bodies: list[np.ndarray],
     fields: list[np.ndarray],
     border: np.ndarray,
+    *,
+    max_groups: int = 1,
 ) -> GroupResult:
-    """Retry one stalled plate once. The returned proposal still needs preflight."""
+    """Retry blocker chains from the same stall. Proposals still need preflight."""
     if len({p.plate for p in poses}) != 1 or len({p.piece for p in poses}) != len(poses):
         raise ValueError("Expected one plate with distinct pieces")
     first = _solve_iterative(files, poses, cfg, fulls, origins, rafts)
     result = GroupResult(first.poses, first.poses, first.pair, [], None)
-    if first.pair is None:
+    result.has_contact = first.has_contact
+    if first.pair is None or max_groups == 0:
         return result
     g = Geometry(*[[{} for _ in fulls] for _ in range(3)], border)
 
@@ -447,24 +460,42 @@ def refine_with_groups(
 
     for p in first.poses:
         prepare(p.piece, p.angle)
-    result.group = select_group(g, first.poses, first.pair, cfg.z_bands)
-    pivot = result.group[0]
-    for angle in angle_candidates(
-        bodies[pivot],
-        cap=cfg.angle_cap,
-        min_edge_frac=cfg.min_edge_frac,
-        safety_grid=cfg.safety_grid,
-    ):
-        if angle not in g.full[pivot]:
-            prepare(pivot, angle)
-    seed = reseed_group(g, first.poses, result.group, cfg.z_bands)
-    if seed == first.poses:
-        return result
-    result.seed = seed
-    retry = _solve_iterative(files, seed, cfg, fulls, origins, rafts)
-    # If the initial scan was incomplete, only accept a fully clear retry.
-    if retry.score < first.score and (np.isfinite(first.score[0]) or retry.score[1] == 0):
-        result.poses = retry.poses
+    best = first.score
+
+    def single_plate_key(ps: list[Placement]) -> tuple:
+        return tuple(sorted((p.piece, p.row, p.col, p.angle) for p in ps))
+
+    seen = {single_plate_key(first.poses)}
+    for group in group_candidates(g, first.poses, first.pair, cfg.z_bands):
+        if len(result.attempts) >= max_groups:
+            break
+        pivot = group[0]
+        for angle in angle_candidates(
+            bodies[pivot],
+            cap=cfg.angle_cap,
+            min_edge_frac=cfg.min_edge_frac,
+            safety_grid=cfg.safety_grid,
+        ):
+            if angle not in g.full[pivot]:
+                prepare(pivot, angle)
+        seed = reseed_group(g, first.poses, group, cfg.z_bands)
+        if not result.group:
+            result.group = group
+        if single_plate_key(seed) in seen:
+            continue
+        seen.add(single_plate_key(seed))
+        result.attempts.append(group)
+        retry = _solve_iterative(files, seed, cfg, fulls, origins, rafts)
+        if result.seed is None:
+            result.seed = seed
+            result.group = group
+        # A partial scan gives no reliable ranking against other failed poses.
+        if retry.score < best and (np.isfinite(best[0]) or retry.score[1] == 0):
+            result.poses, result.group, result.seed = retry.poses, group, seed
+            best = retry.score
+            result.has_contact = retry.has_contact
+        if best[1] == 0 or len(result.attempts) >= max_groups:
+            break
     return result
 
 

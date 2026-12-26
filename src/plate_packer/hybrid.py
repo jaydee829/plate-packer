@@ -1,6 +1,7 @@
 """Pursue a geometry-based target with a bounded raster search and preflighted FCL refinement."""
 
 import importlib
+from collections.abc import Iterator
 from pathlib import Path
 from time import monotonic
 
@@ -44,9 +45,9 @@ def _prepare(
     return Geometry(bc, fc, zc, coarse), orders, goal
 
 
-def _proposal(
+def _proposals(
     cfg: PackConfig, geometry: Geometry, orders: list[list[int]], target: int, deadline: float
-) -> tuple[list[Placement], str]:
+) -> Iterator[tuple[list[Placement], str]]:
     factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
     # Preserve the physical overlap area when changing the coarse grid.
     limit = round(1500 * (0.4 / cfg.coarse_res_mm) ** 2)
@@ -58,15 +59,18 @@ def _proposal(
         6,
         cfg.seed,
         handoff=limit,
+        retries=cfg.hybrid_opening_retries,
         deadline=deadline,
     ):
         trial = rows[-1]
         if trial.proposal:
-            return _scale_placements(trial.proposal, factor), (
-                f"handoff at {trial.history[-1]} cells, sweep {len(trial.history) - 1}, "
-                f"first pieces {trial.order[:2]}"
+            yield (
+                _scale_placements(trial.proposal, factor),
+                (
+                    f"handoff at {trial.history[-1]} cells, sweep {len(trial.history) - 1}, "
+                    f"first pieces {trial.order[:2]}, seed {cfg.seed + int(trial.restarted)}"
+                ),
             )
-    return [], "budget expired" if monotonic() >= deadline else "no handoff"
 
 
 def consolidate_hybrid(
@@ -100,49 +104,67 @@ def consolidate_hybrid(
             if monotonic() >= deadline:
                 status += ", budget expired"
                 break
-            proposal, detail = _proposal(cfg, geometry, orders, target, deadline)
-            status += f", trying {target} plate(s), {detail}"
-            if not proposal:
-                break
-            candidate = []
-            for plate in sorted({p.plate for p in proposal}):
-                poses = [p for p in proposal if p.plate == plate]
-                result = refine_with_groups(
-                    files, poses, cfg, fulls, origins, rafts, bodies, fields, border
+            status += f", trying {target} plate(s)"
+            attempts = 0
+            for proposal, detail in _proposals(cfg, geometry, orders, target, deadline):
+                attempts += 1
+                status += f", attempt {attempts}, {detail}"
+                candidate = []
+                for plate in sorted({p.plate for p in proposal}):
+                    poses = [p for p in proposal if p.plate == plate]
+                    result = refine_with_groups(
+                        files,
+                        poses,
+                        cfg,
+                        fulls,
+                        origins,
+                        rafts,
+                        bodies,
+                        fields,
+                        border,
+                        max_groups=cfg.hybrid_group_retries,
+                    )
+                    if result.attempts:
+                        status += f", plate {plate + 1} groups {result.attempts}"
+                    if result.has_contact and cfg.hybrid_opening_retries:
+                        status += f", plate {plate + 1} still in contact"
+                        break
+                    candidate.extend(result.poses)
+                if len(candidate) != len(proposal):
+                    continue
+                candidate.sort(key=lambda p: p.piece)
+                checks = check_print(
+                    files, candidate, cfg, fulls, origins, rafts, cuts, border=border, hybrid=True
                 )
-                candidate.extend(result.poses)
-                if result.group:
-                    status += f", plate {plate + 1} group {result.group}"
-            candidate.sort(key=lambda p: p.piece)
-            checks = check_print(
-                files, candidate, cfg, fulls, origins, rafts, cuts, border=border, hybrid=True
-            )
-            status += f", checked {checks['pairs_checked']} pairs"
-            if checks["ok"]:
-                if max(p.plate for p in candidate) >= target:
-                    raise ValueError("proposal did not reduce plate count")
-                if accepted_hashes is not None:
-                    accepted_hashes[:] = checks["hashes"]
-                best = candidate
-                status += ", accepted"
-                if checks.get("screened"):
-                    status += f", screened {checks['screened']} containment pairs"
-                if checks.get("warnings"):
-                    ids = [w["piece"] for w in checks["warnings"]]
-                    omitted = sum(w["nonfinite"] for w in checks["warnings"])
-                    status += f", source mesh warnings on pieces {ids}"
-                    status += f", omitted {omitted} nonfinite faces. Inspect in slicer"
-                if checks["bands"]:
-                    plates = [b["plate"] for b in checks["bands"]]
-                    status += f", diagnostic band conflicts on plates {plates}"
-                continue
-            failures = ", ".join(
-                f"{k}={len(checks[k])}"
-                for k in ("parts", "spacing", "containment", "shadow", "bands")
-                if checks[k]
-            )
-            status += f", preflight failed ({failures})"
-            break
+                status += f", checked {checks['pairs_checked']} pairs"
+                if checks["ok"]:
+                    if max(p.plate for p in candidate) >= target:
+                        raise ValueError("proposal did not reduce plate count")
+                    if accepted_hashes is not None:
+                        accepted_hashes[:] = checks["hashes"]
+                    best = candidate
+                    status += ", accepted"
+                    if checks.get("screened"):
+                        status += f", screened {checks['screened']} containment pairs"
+                    if checks.get("warnings"):
+                        ids = [w["piece"] for w in checks["warnings"]]
+                        omitted = sum(w["nonfinite"] for w in checks["warnings"])
+                        status += f", source mesh warnings on pieces {ids}"
+                        status += f", omitted {omitted} nonfinite faces. Inspect in slicer"
+                    if checks["bands"]:
+                        plates = [b["plate"] for b in checks["bands"]]
+                        status += f", diagnostic band conflicts on plates {plates}"
+                    break
+                failures = ", ".join(
+                    f"{k}={len(checks[k])}"
+                    for k in ("parts", "spacing", "containment", "shadow", "bands")
+                    if checks[k]
+                )
+                status += f", preflight failed ({failures})"
+            else:
+                if not attempts:
+                    status += ", budget expired" if monotonic() >= deadline else ", no handoff"
+                break
         else:
             return best, status + ", target reached"
     except (ImportError, ValueError, RuntimeError, OSError, MemoryError) as exc:

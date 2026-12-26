@@ -7,3 +7,6 @@ footprints_dir = "footprints"
 # Independent search limits in seconds. Mesh refinement and verification add time.
 improve_budget_s = 2700
 hybrid_budget_s = 2700
+# Additional handoffs per target and group reseatings per stalled plate.
+hybrid_opening_retries = 2
+hybrid_group_retries = 2

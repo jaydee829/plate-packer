@@ -12,6 +12,12 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-26 — Tome openings stall above a reachable target
+
+- Seed 1 left a mesh contact after the first group. Probing the blocker again found a different group that cleared the same stall.
+- Seed 2 discarded a viable opening in 31st place out of 60 after six sweeps. Reserve one early elimination by initial loss and compare its best pose after crossing the threshold.
+- Retain the checked incumbent through every failure. See [PR #49](https://github.com/jaydee829/plate-packer/pull/49).
+
 ### 2026-12-25 - pytest console entry point could not import repository tools
 
 Running pytest as a module hid a missing repository root on the console
