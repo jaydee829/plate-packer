@@ -204,6 +204,12 @@ def pack_command(
         help="coarse-search budget in seconds (0 = plain greedy; default: config). "
         "Up to (beam+1) fine packs, ejection retries, FCL and preflight run outside this budget.",
     ),
+    hybrid_budget: float | None = typer.Option(
+        None,
+        "--hybrid-budget",
+        help="Seconds for halving after raster packing (0 disables hybrid search). "
+        "Mesh refinement and preflight run outside this budget.",
+    ),
     seed: int = typer.Option(None, help="improvement search RNG seed (default: config)"),
     coarse_res: float = typer.Option(
         None, "--coarse-res", help="coarse search resolution mm/px (default: config)"
@@ -212,6 +218,10 @@ def pack_command(
 ):
     """Pack STL/OBJ files onto build plates and export one merged STL per plate."""
     cfg = load_config(config)
+    if hybrid_budget is not None:
+        if not math.isfinite(hybrid_budget) or hybrid_budget < 0:
+            raise typer.BadParameter("--hybrid-budget must be finite and >= 0")
+        cfg = replace(cfg, hybrid_budget_s=hybrid_budget)
     if mesh_refine or mesh_iterative:
         if no_verify or cfg.z_bands < 2 or cfg.spacing_mm <= 0:
             raise typer.BadParameter(
@@ -390,6 +400,7 @@ def pack_command(
                 (not hybrid, "disabled"),
                 (mesh_refine or mesh_iterative, "local mesh mode"),
                 (budget_s <= 0, "greedy only"),
+                (cfg.hybrid_budget_s == 0, "zero hybrid budget"),
                 (no_verify, "verification disabled"),
                 (not cfg.consolidate, "consolidation disabled"),
                 (cfg.z_bands < 2, "single band"),
@@ -402,10 +413,9 @@ def pack_command(
     )
     if skip is None:
         typer.echo(
-            "Hybrid search uses remaining coarse time. "
+            f"Hybrid search has a separate {cfg.hybrid_budget_s:g} s budget. "
             "FCL and preflight can add minutes and require several GB of RAM."
         )
-    deadline = monotonic() + budget_s
     if budget_s > 0:
         try:
             res_improve = improve(
@@ -569,8 +579,9 @@ def pack_command(
             masks,
             band_fields,
             plate_mask,
-            deadline,
+            monotonic() + cfg.hybrid_budget_s,
         )
+        hybrid_line += f" (halving budget {cfg.hybrid_budget_s:g} s)"
         typer.echo(hybrid_line)
     # Stage 4: exact transforms + export. When support-aware, the placement
     # anchor (row, col) lives in the FULL-shadow frame (rotate_pair's shared

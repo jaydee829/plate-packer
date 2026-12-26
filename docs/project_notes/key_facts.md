@@ -3,6 +3,9 @@
 This file tracks important project configuration, constants, and environment details.
 
 ## Project Overview
+- As of 2026-12-25, ADR-025 gives hybrid halving its own 2,700 seconds
+  after raster packing. Set `packing.hybrid_budget_s` or `--hybrid-budget`
+  independently of `--budget`. Zero disables halving.
 - Use `--verify-chain docs/project_notes/tome-plate-2-moves.json` after the #32 mesh steps to replay the plate-2 chain. Each JSON entry specifies a zero-based piece ID, absolute row and column in fine pixels and a configured angle in degrees. Use the exact six-decimal angle keys from the job. Both CI versions run the native FCL tests with `uv run pytest -q`. The optional `plate` field selects an existing one-based destination. Omitting it preserves the current plate. Verification checks every pair on affected plates and reports raster overlap separately.
 - In the offline audit, `--reinsert PIECE MOVER DY DX` after `--mesh-step-px` locks a shifted neighbor and searches every configured rotation on each existing plate. IDs are zero-based and shifts are in fine pixels. The output uses one-based plates and (row, column) anchors. Seats pass local surface checks only. The report always sets `certified` to false. The fixed Z samples can miss contacts, so FCL checks all surviving anchors. Secondary blockers are a shortlist.
 - After `--mesh-step-px`, add `--escape-radius-px N` to scan remaining contacts within a fine-grid disk. Start with 30 pixels at 0.1 mm resolution. Offset count grows quadratically with radius. `separate_mm` measures travel to the first positive gap and `clear_mm` measures travel to the requested spacing. Null distances mean the scan found no qualifying offset. Candidate shifts are relative to the final poses. A blocker list names neighbors below spacing at the proposed destination. No reinsertion is implied.

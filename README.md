@@ -45,8 +45,11 @@ FCL translation and rotation. The threshold scales with cell area. A stalled
 plate gets one automatic group retry. Group selection has only been evaluated
 on one Tome layout and perturbations of it.
 
-The initial search retains its full coarse budget. If it stalls early, halving uses the time left
-until the original deadline, checked between sweeps. Fine packing, mesh
+The initial ordering search and hybrid halving each get 2,700 seconds by
+default. Halving starts its own clock after fine raster packing and checks
+the deadline between sweeps. For example, `--budget 900 --hybrid-budget 1800`
+allows 15 minutes for ordering and 30 minutes for halving. Use
+`--hybrid-budget 0` to keep only the raster search. Fine packing, mesh
 refinement and preflight can add minutes, require several GB of RAM and
 temporarily write a second set of STLs. The report records the handoff and
 whether the proposal passed preflight. A rejected proposal leaves the raster

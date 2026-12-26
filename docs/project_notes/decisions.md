@@ -636,3 +636,12 @@ required for installation. If the binary fails to load at runtime, retain
 the raster layout. Treat resource and validation failures the same way.
 Let unexpected programming errors propagate so a broken search cannot
 silently count as a successful raster fallback during durability testing.
+
+## ADR-025 — Give hybrid halving its own deadline (2026-12-25)
+
+Supersedes only the shared deadline in ADR-024. The seed 0 Tome baseline
+reached halving 2,476 seconds after the deadline because fine packing
+consumed the remaining time. Start a fresh clock after raster packing.
+Allow 2,700 seconds by default, matching the ordering allowance and
+exceeding the prior 1,631-second Tome halving run. This is an initial estimate. Stop between sweeps. Once a proposal is handed
+off, allow refinement and preflight to finish. Preserve greedy-only mode.
