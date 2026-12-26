@@ -1,6 +1,7 @@
 """CLI smoke tests over a tmp tree with synthetic STLs."""
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -802,9 +803,9 @@ def test_hybrid_budget_starts_after_fine_packing(
         now += 5000
         return ImproveResult([Placement(i, i, 0, 0, 0.0) for i in range(2)], 1, 0, 0.0, 0.0)
 
-    def probe(*args: Any) -> list[tuple[list[Placement], str]]:
+    def probe(*args: Any) -> Iterator[tuple[list[Placement], str]]:
         deadlines.append(args[-1])
-        return []
+        return iter(())
 
     monkeypatch.setattr(cli, "monotonic", lambda: now)
     monkeypatch.setattr(cli, "improve", slow)

@@ -63,7 +63,7 @@ can look up to 12 sweeps beyond its first
 threshold crossing to keep the lowest overlap. Duplicate poses are skipped.
 The defaults allow two group retries per plate and two additional handoffs
 per target. Set `hybrid_group_retries = 1` and `hybrid_opening_retries = 0`
-under `[packing]` to restore the previous single attempt.
+under `[packing]` to limit the search to a single handoff and one group retry.
 
 The initial ordering search and hybrid halving each get 2,700 seconds by
 default. The hybrid clock starts after fine raster packing, includes rotation

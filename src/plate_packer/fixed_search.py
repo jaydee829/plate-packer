@@ -170,21 +170,19 @@ def _pose_key(poses: list[Placement]) -> tuple:
 
 
 def _reserve_orders(
-    orders: list[list[int]], histories: list[list[int]], winner: int, initial: int
+    orders: list[list[int]], histories: list[list[int]], winner: int, dropped: list[int]
 ) -> list[int]:
     """Give one slow start a second chance before revisiting the runners-up."""
     ranked = sorted(
         (i for i in range(len(orders)) if i != winner),
         key=lambda i: (min(histories[i], default=float("inf")), i),
     )
-    if len(histories[winner]) > initial + 1:
+    if dropped:
         # Ranking by best loss favors paths that got more sweeps. Use
         # construction quality alone for one path lost at the first cut.
-        dropped = [i for i in ranked if len(histories[i]) == initial + 1]
-        if dropped:
-            slow = min(dropped, key=lambda i: (histories[i][0], i))
-            ranked.remove(slow)
-            ranked.insert(0, slow)
+        slow = min(dropped, key=lambda i: (histories[i][0], i))
+        ranked.remove(slow)
+        ranked.insert(0, slow)
     return ranked[:6]
 
 
@@ -199,11 +197,12 @@ def _standby(
     handoff: int,
     deadline: float | None,
     retries: int,
+    dropped: list[int],
     restart: Iterator[tuple[list[Placement] | None, int]],
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Resume promising discarded openings, then diversify the winner's random moves."""
     emitted = {_pose_key(primary)}
-    active = _reserve_orders(orders, histories, winner, initial)
+    active = _reserve_orders(orders, histories, winner, dropped)
     paths[winner] = restart
     histories[winner] = []
     active.append(winner)
@@ -218,7 +217,7 @@ def _standby(
                 break
             try:
                 layout, loss = next(paths[i])
-            except (ValueError, StopIteration):
+            except StopIteration:
                 break
             history.append(loss)
             if loss <= handoff and (best is None or loss < best.history[-1]):
@@ -286,6 +285,7 @@ def halving(
     ]
     histories: list[list[int]] = [[] for _ in orders]
     active = list(range(len(orders)))
+    dropped: list[int] = []
     budget = initial
     while active:
         rows: list[Trial] = []
@@ -300,31 +300,7 @@ def halving(
                     layout, loss = next(paths[i])
                     history.append(loss)
                     if handoff is not None and loss <= handoff:
-                        # Even a coarse zero needs independent fine and mesh validation.
-                        rows.append(
-                            Trial(
-                                orders[i], None, history.copy(), proposal=layout or observed.copy()
-                            )
-                        )
-                        paused = monotonic()
-                        yield budget, rows
-                        if retries > 0:
-                            if deadline is not None:
-                                deadline += monotonic() - paused
-                            yield from _standby(
-                                orders,
-                                histories,
-                                paths,
-                                i,
-                                layout or observed.copy(),
-                                observed,
-                                initial,
-                                handoff,
-                                deadline,
-                                retries,
-                                _trajectory(g, orders[i], plates, count, seed + 1, capture),
-                            )
-                        return
+                        break
                     if layout is not None:
                         if verify is not None:
                             verify(layout)
@@ -332,6 +308,33 @@ def halving(
             except ValueError as exc:
                 row = Trial(orders[i], None, history.copy(), str(exc))
             else:
+                if handoff is not None and history[-1] <= handoff:
+                    # Even a coarse zero needs independent fine and mesh validation.
+                    rows.append(
+                        Trial(orders[i], None, history.copy(), proposal=layout or observed.copy())
+                    )
+                    paused = monotonic()
+                    yield budget, rows
+                    # Only this target pauses its coarse clock. Later reductions
+                    # still use the original deadline held by consolidate_hybrid.
+                    if retries > 0:
+                        if deadline is not None:
+                            deadline += monotonic() - paused
+                        yield from _standby(
+                            orders,
+                            histories,
+                            paths,
+                            i,
+                            layout or observed.copy(),
+                            observed,
+                            initial,
+                            handoff,
+                            deadline,
+                            retries,
+                            dropped,
+                            _trajectory(g, orders[i], plates, count, seed + 1, capture),
+                        )
+                    return
                 eligible.append(i)
                 row = Trial(orders[i], layout, history.copy())
             rows.append(row)
@@ -342,6 +345,8 @@ def halving(
             return
         eligible.sort(key=lambda i: (min(histories[i]), histories[i][-1], i))
         active = eligible[: (len(eligible) + 1) // 2]
+        if budget == initial:
+            dropped = eligible[len(active) :]
         budget *= 2
 
 

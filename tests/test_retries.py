@@ -218,4 +218,28 @@ def test_first_cut_can_recover_a_slow_start() -> None:
     # opening survives longer but describes a different placement.
     orders = [[0, 1, 2, 3], [1, 0, 2, 3], [2, 3, 0, 1], [3, 1, 0, 2]]
     histories = [[10, 10], [14, 7, 6], [12, 5, 2], [13, 11]]
-    assert _reserve_orders(orders, histories, 2, 1) == [0, 1, 3]
+    assert _reserve_orders(orders, histories, 2, [0, 3]) == [0, 1, 3]
+
+
+@pytest.mark.parametrize("pair", [None, (0, 1)])
+def test_incomplete_mesh_scan_needs_contact_evidence(pair: tuple[int, int] | None) -> None:
+    trial = opt._Trial([], (np.inf, np.inf, np.inf), pair)
+    assert trial.has_contact == (pair is not None)
+
+
+def test_retry_reports_bad_geometry(monkeypatch: pytest.MonkeyPatch) -> None:
+    from collections.abc import Iterator
+
+    from plate_packer import fixed_search as search
+
+    def trajectory(g: Geometry, order: list[int], *args: object) -> Iterator:
+        if order[0]:
+            raise ValueError("broken mask")
+        yield [Placement(0, 0, 0, 0, 0.0)], 0
+
+    monkeypatch.setattr(search, "_trajectory", trajectory)
+    g = Geometry([], [], [], np.zeros((10, 10), np.uint8))
+    jobs = search.halving(g, [[0, 1], [1, 0]], 1, 1, 1, 7, handoff=5, retries=1)
+    next(jobs)
+    with pytest.raises(ValueError, match="broken mask"):
+        next(jobs)

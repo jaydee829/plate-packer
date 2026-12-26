@@ -308,6 +308,14 @@ class _Trial:
     score: tuple[float, float, float]
     pair: tuple[int, int] | None
 
+    @property
+    def has_contact(self) -> bool:
+        # Before a complete scan, _iterative only records a pair if the
+        # probe detected contact. A missing plane alone is inconclusive.
+        if not np.isfinite(self.score[0]):
+            return self.pair is not None
+        return self.score[0] > 0
+
 
 def _iterative(
     bodies: list[_Body],
@@ -439,7 +447,7 @@ def refine_with_groups(
         raise ValueError("Expected one plate with distinct pieces")
     first = _solve_iterative(files, poses, cfg, fulls, origins, rafts)
     result = GroupResult(first.poses, first.poses, first.pair, [], None)
-    result.has_contact = 0 < first.score[0] < float("inf")
+    result.has_contact = first.has_contact
     if first.pair is None or max_groups == 0:
         return result
     g = Geometry(*[[{} for _ in fulls] for _ in range(3)], border)
@@ -454,10 +462,10 @@ def refine_with_groups(
         prepare(p.piece, p.angle)
     best = first.score
 
-    def pose_key(ps: list[Placement]) -> tuple:
+    def single_plate_key(ps: list[Placement]) -> tuple:
         return tuple(sorted((p.piece, p.row, p.col, p.angle) for p in ps))
 
-    seen = {pose_key(first.poses)}
+    seen = {single_plate_key(first.poses)}
     for group in group_candidates(g, first.poses, first.pair, cfg.z_bands):
         if len(result.attempts) >= max_groups:
             break
@@ -473,9 +481,9 @@ def refine_with_groups(
         seed = reseed_group(g, first.poses, group, cfg.z_bands)
         if not result.group:
             result.group = group
-        if pose_key(seed) in seen:
+        if single_plate_key(seed) in seen:
             continue
-        seen.add(pose_key(seed))
+        seen.add(single_plate_key(seed))
         result.attempts.append(group)
         retry = _solve_iterative(files, seed, cfg, fulls, origins, rafts)
         if result.seed is None:
@@ -485,7 +493,7 @@ def refine_with_groups(
         if retry.score < best and (np.isfinite(best[0]) or retry.score[1] == 0):
             result.poses, result.group, result.seed = retry.poses, group, seed
             best = retry.score
-            result.has_contact = 0 < best[0] < float("inf")
+            result.has_contact = retry.has_contact
         if best[1] == 0 or len(result.attempts) >= max_groups:
             break
     return result
