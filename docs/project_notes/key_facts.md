@@ -2,6 +2,11 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Hybrid export (2026-12-26)
+
+- The 0.2 mm exterior grid is limited to 500 million cells per target. Memory or validation failure retains the incumbent. Large screens require several GB of free memory.
+- Only byte-identical final STL files inherit hybrid preflight. Band collisions remain diagnostic on this path. Inspect source warnings in the slicer.
+
 ## Hybrid target (2026-12-26)
 
 - Measure at 0, 1.5, 3 and 3.5 mm from the usable edges. These windows sample full area, a narrow rim sensitive to discs and the strongest region of the Tome sweep. Keep the configured edge margin unchanged.

@@ -668,7 +668,7 @@ versus 1.850 for body area alone. No universal waste percentage is assumed.
 
 Supersedes ADR-024's band veto for default hybrid reductions only. In Tome
 seed 0 all 136 pairs cleared FCL spacing, while all three plates conflicted
-in projection. Check the temporary export, warn about inherited mesh defects,
+in projection. Check the temporary export, compare against finite source faces,
 screen possible enclosure in both directions after refinement and require
 identical final bytes. Keep bounds, shadow, FCL clearance and unresolved
 containment as blockers. Preserve strict raster and local mode behavior.

@@ -67,7 +67,8 @@ export verification.
 
 For hybrid reductions, the packer checks a temporary STL export against the
 bed limits, shadow prediction and requested FCL clearance. It omits nonfinite
-source faces and warns about pre-existing open or inconsistently wound meshes.
+source faces, then compares the remaining input surface to the output.
+It warns about gaps or inconsistent winding already present after filtering.
 Inspect warnings in your slicer. A newly open surface from a closed source,
 empty geometry or an invalid transform still blocks acceptance.
 

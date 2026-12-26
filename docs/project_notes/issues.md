@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-26 — [PR #47](https://github.com/jaydee829/plate-packer/pull/47)
+
+Hybrid reductions now screen possible containment and use the exported mesh
+for final clearance. See ADR-027.
+
 ### 2026-12-26 — [PR #46](https://github.com/jaydee829/plate-packer/pull/46)
 
 Added a geometry-derived hybrid stopping target and retained the last

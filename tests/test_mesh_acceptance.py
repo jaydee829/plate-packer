@@ -3,7 +3,6 @@
 from pathlib import Path
 
 import numpy as np
-import pytest
 import trimesh
 
 from plate_packer.config import PackConfig
@@ -12,7 +11,7 @@ from plate_packer.preflight import check_print
 
 
 def test_mesh_acceptance_distinguishes_enclosure_from_overhang(tmp_path: Path) -> None:
-    pytest.importorskip("fcl")
+
     cfg = PackConfig(plate_mm=(16.0, 16.0), spacing_mm=0.5, z_bands=2)
     outer = tmp_path / "outer.stl"
     inner = tmp_path / "inner.stl"
@@ -68,4 +67,32 @@ def test_source_defects_are_reported_but_bounds_still_block(tmp_path: Path) -> N
 
     result = run(-1.3)
     assert result["ok"] and result["warnings"][0]["nonfinite"] > 0
+    assert result["warnings"][0]["open_mesh"]
     assert not run(2.0)["ok"]
+
+
+def test_only_mutual_raft_fusion_can_ignore_low_contact(tmp_path: Path) -> None:
+    raft = trimesh.creation.box(extents=[4, 4, 0.5]).apply_translation([0, 0, 0.25])
+    stem = trimesh.creation.box(extents=[0.5, 0.5, 2]).apply_translation([0, 0, 1.5])
+    path = tmp_path / "supported.stl"
+    (raft + stem).export(path)
+    poses = [Placement(i, 0, 10, 10 + 20 * i, 0.0) for i in range(2)]
+    cfg = PackConfig(plate_mm=(12.0, 8.0), spacing_mm=0.5, z_bands=2)
+    args = ([path, path], poses, cfg, [np.ones((48, 48), np.uint8)] * 2, [(-2.3, -2.3)] * 2)
+    assert check_print(*args, [0.5, 0.5], np.array([1.0]), hybrid=True)["ok"]
+    strict = check_print(*args, [0.5, 0.0], np.array([1.0]), hybrid=True)
+    assert not strict["ok"] and strict["spacing"]
+
+
+def test_containment_uses_both_raft_cuts_only_for_fused_pairs() -> None:
+    from plate_packer.containment import screen_pairs
+
+    shell = trimesh.creation.box(extents=[3, 3, 1.25]).apply_translation([0, 0, 0.625])
+    inner = trimesh.creation.box(extents=[0.2, 0.2, 0.2]).apply_translation([0, 0, 0.9])
+    foot = trimesh.creation.box(extents=[0.5, 0.5, 0.5]).apply_translation([4, 0, 0.25])
+    parts = {0: shell.triangles, 1: (foot + inner).triangles}
+    assert not screen_pairs(parts, {0: 1.25, 1: 0.5}, [(0, 1)])
+    assert screen_pairs(parts, {0: 1.25, 1: 0.0}, [(0, 1)]) == [[0, 1]]
+    parts[0] = trimesh.creation.box(extents=[3, 3, 3]).apply_translation([0, 0, 1.5]).triangles
+    parts[1] = (foot + inner.apply_translation([0, 0, 1])).triangles
+    assert screen_pairs(parts, {0: 1.25, 1: 0.5}, [(0, 1)]) == [[0, 1]]

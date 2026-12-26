@@ -633,17 +633,23 @@ def pack_command(
     if consolidation_line:
         lines.append(consolidation_line)
     lines.append(hybrid_line)
+    matched = True
+    if accepted_hashes:
+        # Only the identical STL bytes inherit the mesh preflight decision.
+        matched = [file_sha256(path) for path in plate_files] == accepted_hashes
+        lines.append(
+            "Final STLs match hybrid mesh preflight."
+            if matched
+            else "FAILED: Final STL differs from hybrid preflight. Output kept for inspection."
+        )
     report = "\n".join(lines)
     (Path(out_dir) / "report.txt").write_text(report + "\n", encoding="utf-8")
 
     # Stage 6: self-check (subset assertion per plate).
-    if accepted_hashes:
-        # Only the identical STL bytes inherit the mesh preflight decision.
-        if [file_sha256(path) for path in plate_files] != accepted_hashes:
-            typer.echo("Final STL differs from hybrid preflight. Output kept for inspection.")
-            raise typer.Exit(code=1)
-        typer.echo("Final STLs match hybrid mesh preflight.")
-    elif not no_verify:
+    if not matched:
+        typer.echo(lines[-1])
+        raise typer.Exit(code=1)
+    if not accepted_hashes and not no_verify:
         occs = [np.zeros(plate_shape, np.uint8) for _ in plate_files]
         for pl in placements:
             ref = full_masks[pl.piece] if cfg.support_aware else masks[pl.piece]

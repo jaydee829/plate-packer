@@ -862,3 +862,5 @@ def test_only_preflighted_bytes_inherit_hybrid_acceptance(
     assert (
         "differs from hybrid preflight" if changed else "match hybrid mesh preflight"
     ) in result.output
+    report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
+    assert ("FAILED" if changed else "match hybrid mesh preflight") in report
