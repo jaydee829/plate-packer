@@ -7,7 +7,7 @@ import pytest
 import trimesh
 from typer.testing import CliRunner
 
-from plate_packer.cli import app
+from plate_packer.cli import _read_selection, app
 from plate_packer.footprint_io import SCHEMA_VERSION, doc_path, file_sha256
 
 runner = CliRunner()
@@ -262,6 +262,18 @@ def test_pack_improvement_summary_in_report(tmp_path, monkeypatch):
     assert "evaluations" in report
 
 
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+@pytest.mark.parametrize("prefix", ["", "# selection\n"], ids=["path", "comment"])
+def test_read_selection_preserves_paths(tmp_path, monkeypatch, encoding, prefix):
+    monkeypatch.chdir(tmp_path)
+    paths = [Path("first.stl"), Path("second\ufeff.stl")]
+    for path in paths:
+        path.touch()
+    sel = tmp_path / "sel.txt"
+    sel.write_text(prefix + "first.stl\nsecond\ufeff.stl\n", encoding=encoding)
+    assert _read_selection(sel) == paths
+
+
 def test_pack_from_file_packs_listed_files(tmp_path, monkeypatch):
     _setup(tmp_path, monkeypatch)
     sel = tmp_path / "sel.txt"
@@ -295,13 +307,15 @@ def test_pack_from_file_unions_with_positional_paths(tmp_path, monkeypatch):
     assert "box0.stl" in report and "box1.stl" in report
 
 
-def test_pack_from_file_missing_entry_errors(tmp_path, monkeypatch):
+@pytest.mark.parametrize("encoding", ["utf-8", "utf-8-sig"])
+def test_pack_from_file_missing_entry_errors(tmp_path, monkeypatch, encoding):
     _setup(tmp_path, monkeypatch)
     sel = tmp_path / "sel.txt"
-    sel.write_text("models/box0.stl\nmodels/ghost.stl\n", encoding="utf-8")
+    sel.write_text("models/box0.stl\nmodels/ghost.stl\n", encoding=encoding)
     result = runner.invoke(app, ["pack", "--from-file", str(sel)])
-    assert result.exit_code != 0
+    assert result.exit_code == 2
     assert "ghost.stl" in result.output
+    assert "box0.stl" not in result.output
 
 
 def test_pack_from_file_missing_list_file_errors(tmp_path, monkeypatch):

@@ -12,6 +12,12 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-26 - [#31](https://github.com/jaydee829/plate-packer/issues/31): False missing paths in UTF-8 selection lists
+
+- `strip()` left a leading BOM attached to the first path or `#` comment.
+- Decode with `utf-8-sig` to skip only an initial BOM. Test both first-line
+  forms and preserve U+FEFF inside a filename.
+
 ### 2026-12-25 - pytest console entry point could not import repository tools
 
 Running pytest as a module hid a missing repository root on the console

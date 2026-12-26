@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-26 - [#31](https://github.com/jaydee829/plate-packer/issues/31): Accept UTF-8 selection lists with a BOM
+
+- `pack --from-file` reads the same paths with or without a BOM and still
+  reports missing entries without flagging valid ones.
+
 ### 2026-12-25 — [Independent hybrid budget](https://github.com/jaydee829/plate-packer/tree/feat/independent-hybrid-budget)
 
 Tome seed 0 on 9a051bc verified four plates (10/8/9/3) after 48 evaluations
