@@ -38,7 +38,15 @@ Installation requires a platform with a python-fcl 0.7.0.11 wheel, even
 when running with `--no-hybrid`.
 
 For verified multi-plate jobs with positive spacing, consolidation and a
-positive budget, the packer tries one fewer plate. It varies the first two
+positive budget, the packer estimates a stopping target from the lowest
+height band. It reserves enclosed gaps too small for another connected
+body and measures how much must fit inside windows inset by 0, 1.5, 3 and
+3.5 mm. We chose these widths empirically from Tome and synthetic discs.
+They do not change the printer margin. We divide each demand by its
+window area and round the largest ratio up. This practical target can
+stop search above the true minimum for continuous mesh placements.
+
+Above the target, the packer tries one fewer plate at a time. It varies the first two
 pieces and uses successive halving, starting with six sweeps. The first
 layout with at most 1,500 overlapping cells at 0.4 mm goes to coarse-to-fine
 FCL translation and rotation. The threshold scales with cell area. A stalled
@@ -52,8 +60,10 @@ allows 15 minutes for ordering and 30 minutes for halving. Use
 `--hybrid-budget 0` to keep only the raster search. Fine packing, mesh
 refinement and preflight can add minutes, require several GB of RAM and
 temporarily write a second set of STLs. The report records the handoff and
-whether the proposal passed preflight. A rejected proposal leaves the raster
-layout in place with normal export verification. Surface clearance alone is
+whether each proposal passed preflight. Accepted reductions share the same
+deadline. Search stops at the target, on a failed attempt, or on timeout.
+The last accepted layout (or the original raster layout) proceeds to
+normal export verification. Surface clearance alone is
 insufficient for acceptance.
 
 Use `--no-hybrid` for raster packing alone, `--budget 0` for greedy packing,

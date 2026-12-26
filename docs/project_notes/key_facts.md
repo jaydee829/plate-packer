@@ -2,6 +2,11 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Hybrid target (2026-12-26)
+
+- Measure at 0, 1.5, 3 and 3.5 mm from the usable edges. These windows sample full area, a narrow rim sensitive to discs and the strongest region of the Tome sweep. Keep the configured edge margin unchanged.
+- The handoff threshold remains 1,500 cells at 0.4 mm, scaled by cell area. All reductions share one hybrid deadline.
+
 ## Project Overview
 - As of 2026-12-25, ADR-025 gives hybrid halving its own 2,700 seconds
   after raster packing. Set `packing.hybrid_budget_s` or `--hybrid-budget`
