@@ -1,7 +1,6 @@
 """Check isolated retries on a single unresolved plate."""
 
 import numpy as np
-import pytest
 
 from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
@@ -60,5 +59,18 @@ def test_off_grid_input_is_not_silently_rounded() -> None:
     def stalled(poses: list[Placement]) -> GroupResult:
         return GroupResult(poses, poses, None, [], None, has_contact=True)
 
-    with pytest.raises(ValueError, match="coarse grid"):
-        _refine_proposal(g, ps, PackConfig(hybrid_plate_retries=1), stalled)
+    candidate, detail = _refine_proposal(g, ps, PackConfig(hybrid_plate_retries=1), stalled)
+    assert not candidate and "off coarse grid" in detail
+
+
+def test_second_spacing_failure_stops_after_prior_contact() -> None:
+    g = Geometry([], [], [], np.zeros((3, 6), np.uint8))
+    ps = [Placement(i, i, 0, 0, 0.0) for i in range(3)]
+    seen = []
+
+    def stalled(poses: list[Placement]) -> GroupResult:
+        seen.append(poses[0].plate)
+        return GroupResult(poses, poses, None, [], None, has_contact=len(seen) == 1)
+
+    candidate, detail = _refine_proposal(g, ps, PackConfig(hybrid_plate_retries=1), stalled)
+    assert seen == [0, 1] and not candidate and "plate 1 still in contact" in detail
