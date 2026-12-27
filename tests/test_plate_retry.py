@@ -1,9 +1,13 @@
 """Check isolated retries on a single unresolved plate."""
 
 import numpy as np
+import pytest
 
+from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
 from plate_packer.fixed_search import plate_retries
+from plate_packer.hybrid import _refine_proposal
+from plate_packer.mesh_optimize import GroupResult
 from plate_packer.packer import Placement
 
 
@@ -28,10 +32,6 @@ def test_no_identical_retry_on_full_border() -> None:
 
 
 def test_only_stalled_plate_retried_with_original_ids() -> None:
-    from plate_packer.config import PackConfig
-    from plate_packer.hybrid import _refine_proposal
-    from plate_packer.mesh_optimize import GroupResult
-
     masks = [{0.0: np.ones((3, 3), np.uint8)} for _ in range(4)]
     g = Geometry(masks, masks, masks, np.zeros((3, 6), np.uint8))
     poses = [Placement(i, i % 2, 0, 0, 0.0) for i in range(4)]
@@ -50,3 +50,15 @@ def test_only_stalled_plate_retried_with_original_ids() -> None:
     assert [p.col for p in candidate if p.plate == 1] == [7, 19]
     assert sorted(p.col for p in candidate if p.plate == 0) == [0, 12]
     assert "plate 1 retry 1" in detail
+
+
+def test_off_grid_input_is_not_silently_rounded() -> None:
+    masks = [{0.0: np.ones((3, 3), np.uint8)}] * 2
+    g = Geometry(masks, masks, masks, np.zeros((3, 6), np.uint8))
+    ps = [Placement(i, 0, 0, 1, 0.0) for i in range(2)]
+
+    def stalled(poses: list[Placement]) -> GroupResult:
+        return GroupResult(poses, poses, None, [], None, has_contact=True)
+
+    with pytest.raises(ValueError, match="coarse grid"):
+        _refine_proposal(g, ps, PackConfig(hybrid_plate_retries=1), stalled)

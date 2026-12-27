@@ -103,6 +103,8 @@ def _refine_proposal(
         plate, poses = stalled[0]
         # Only the original handoff has exact coarse-grid angles and anchors.
         factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
+        if any(p.row % factor or p.col % factor for p in poses):
+            raise ValueError("expected handoff anchors aligned to the coarse grid")
         coarse = [replace(p, row=p.row // factor, col=p.col // factor) for p in poses]
         retries = plate_retries(geometry, coarse, cfg.z_bands, cfg.seed, cfg.hybrid_plate_retries)
         for n, (retry, loss) in enumerate(retries, 1):

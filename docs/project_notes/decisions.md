@@ -717,3 +717,7 @@ unless a replacement clears mesh refinement. ADR-027 preflight remains
 mandatory before accepting a reduction. This is extra work during
 refinement, outside the opening timer. Keep it disabled by default
 pending evidence of reliability and cost across jobs.
+
+Determining whether just one plate stalled may require refining the
+remaining plates after the first contact. This costs more than ADR-028's
+early exit. The hybrid timer does not cap total elapsed time.

@@ -413,6 +413,7 @@ def plate_retries(
             if loss < minimum and _pose_key(current) not in seen:
                 minimum = loss
                 best = current.copy()
+            # Step zero is the unchanged handoff, before any sweeps.
             if solution is not None or step == 48:
                 break
         if best is not None:

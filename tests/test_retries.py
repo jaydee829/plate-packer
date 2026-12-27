@@ -61,6 +61,7 @@ def test_group_retry_uses_original_stall_and_stops_when_clear(
         np.zeros((25, 25), np.uint8),
         max_groups=3,
     )
+    assert result.clear and not result.has_contact
     assert len(visited) == 3 and result.group == [2, 1]
     assert result.poses[0].row == 2 and result.attempts == [[1, 0], [2, 1]]
 
@@ -233,3 +234,17 @@ def test_retry_reports_bad_geometry(monkeypatch: pytest.MonkeyPatch) -> None:
     next(jobs)
     with pytest.raises(ValueError, match="broken mask"):
         next(jobs)
+
+
+@pytest.mark.parametrize("failed", [0, 1])
+def test_clear_requires_full_spacing_even_without_contact(
+    monkeypatch: pytest.MonkeyPatch, failed: int
+) -> None:
+    poses = [Placement(i, 0, 0, 5 * i, 0.0) for i in range(2)]
+    trial = opt._Trial(poses, (0, failed, 0.1 * failed), (0, 1) if failed else None)
+    monkeypatch.setattr(opt, "_solve_iterative", lambda *args: trial)
+    result = opt.refine_with_groups(
+        [], poses, PackConfig(), [], [], [], [], [], np.zeros((10, 10), np.uint8), max_groups=0
+    )
+    assert result.clear == (failed == 0)
+    assert not result.has_contact
