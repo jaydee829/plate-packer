@@ -12,6 +12,10 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-27 — [PR #52](https://github.com/jaydee829/plate-packer/pull/52) — Balanced hybrid search
+
+- Added opt-in peak scoring, majority deferral and hardest-first refinement. One-plate searches retain their existing handoff behavior.
+
 ### 2026-12-26 — [PR #51](https://github.com/jaydee829/plate-packer/pull/51) — Retry a single stalled plate
 
 - Isolate one unresolved plate, preserving the other mesh placements. The first 48-sweep retry on Tome seed 4 reduced plate 3 from 673 to 413 coarse cells and cleared mesh refinement without group reseating.

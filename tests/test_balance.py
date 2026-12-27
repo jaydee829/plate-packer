@@ -1,14 +1,15 @@
 """Exercise balanced handoffs and early failure on the most crowded plate."""
 
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import numpy as np
 import pytest
 
 from plate_packer import fixed_search as fs
-from plate_packer.config import PackConfig
+from plate_packer.config import PackConfig, load_config
 from plate_packer.diagnostics import Geometry
-from plate_packer.hybrid import _refine_proposal
+from plate_packer.hybrid import _proposals, _refine_proposal
 from plate_packer.mesh_optimize import GroupResult
 from plate_packer.packer import Placement
 
@@ -95,3 +96,28 @@ def test_timeout_can_use_last_deferred_pose(monkeypatch: pytest.MonkeyPatch) -> 
     )
     result = [r for _, rows in jobs for r in rows if r.proposal]
     assert len(result) == 1 and result[0].deferred and result[0].proposal == poses([5, 0, 0])
+
+
+@pytest.mark.parametrize("invalid", ["1", '"true"'])
+def test_balance_requires_a_toml_boolean(tmp_path: Path, invalid: str) -> None:
+    config = tmp_path / "config.toml"
+    config.write_text(f"[packing]\nhybrid_balance = {invalid}\n", encoding="utf8")
+    with pytest.raises(ValueError, match="hybrid_balance"):
+        load_config(config)
+
+
+def test_real_three_plate_handoff_stops_on_unresolved_spacing() -> None:
+    g = geometry()
+    g.border = np.zeros((1, 17), np.uint8)
+    cfg = PackConfig(hybrid_balance=True, hybrid_plate_retries=0)
+    proposal, detail = next(_proposals(cfg, g, [list(range(6))], 3, float("inf")))
+    assert "plate cells [3, 3, 3]" in detail
+    assert sorted(p.piece for p in proposal) == list(range(6))
+    seen = []
+
+    def insufficient_gap(ps: list[Placement]) -> GroupResult:
+        seen.append(ps[0].plate)
+        return GroupResult(ps, ps, None, [], None, clear=False, has_contact=False)
+
+    result, status = _refine_proposal(g, proposal, cfg, insufficient_gap)
+    assert not result and seen == [0] and "plate 1 unresolved" in status

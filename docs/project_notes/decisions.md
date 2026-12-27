@@ -740,3 +740,9 @@ In this mode spend local retries as soon as a plate stalls, in descending
 initial overlap order. This trades ADR-029's one-stall restriction for
 early termination on the first unresolved plate. It may spend local
 retries on multiple plates. Keep the final mesh and export checks intact.
+
+The opt-in mode counts per-plate conflicts on each ranking sweep. This
+adds raster work inside the existing timer. For multiple plates, reject
+any unresolved refinement even with zero retries, including a spacing
+deficit without contact. This can forgo a preflight on an inconclusive
+scan. Every candidate accepted still needs full preflight.
