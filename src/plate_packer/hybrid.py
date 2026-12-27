@@ -1,7 +1,8 @@
 """Pursue a geometry-based target with a bounded raster search and preflighted FCL refinement."""
 
 import importlib
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from dataclasses import replace
 from pathlib import Path
 from time import monotonic
 
@@ -10,10 +11,10 @@ import numpy as np
 from plate_packer.angles import angle_candidates
 from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
-from plate_packer.fixed_search import first_orders, halving, paired_orders
+from plate_packer.fixed_search import first_orders, halving, paired_orders, plate_retries
 from plate_packer.improve import _prerotate_paired, _scale_placements
 from plate_packer.loading import conservative_downsample
-from plate_packer.mesh_optimize import refine_with_groups
+from plate_packer.mesh_optimize import GroupResult, refine_with_groups
 from plate_packer.packer import Placement, seed_order
 from plate_packer.preflight import check_print
 from plate_packer.target import plate_target
@@ -73,6 +74,56 @@ def _proposals(
             )
 
 
+def _refine_proposal(
+    geometry: Geometry,
+    proposal: list[Placement],
+    cfg: PackConfig,
+    refine: Callable[[list[Placement]], GroupResult],
+) -> tuple[list[Placement], str]:
+    """Keep clear plates fixed while retrying a single unresolved plate."""
+    results = {}
+    stalled = []
+    contact = None
+    status = ""
+    for plate in sorted({p.plate for p in proposal}):
+        poses = [p for p in proposal if p.plate == plate]
+        result = refine(poses)
+        results[plate] = result
+        if result.attempts:
+            status += f", plate {plate + 1} groups {result.attempts}"
+        if cfg.hybrid_plate_retries and not result.clear:
+            stalled.append((plate, poses))
+        if result.has_contact:
+            contact = plate
+        if (
+            contact is not None
+            and cfg.hybrid_opening_retries
+            and (not cfg.hybrid_plate_retries or len(stalled) > 1)
+        ):
+            return [], status + f", plate {contact + 1} still in contact"
+
+    if len(stalled) == 1:
+        plate, poses = stalled[0]
+        # Only the original handoff has exact coarse-grid angles and anchors.
+        factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
+        if any(p.row % factor or p.col % factor for p in poses):
+            return [], status + f", skipped plate {plate + 1} retry off coarse grid"
+        coarse = [replace(p, row=p.row // factor, col=p.col // factor) for p in poses]
+        retries = plate_retries(geometry, coarse, cfg.z_bands, cfg.seed, cfg.hybrid_plate_retries)
+        for n, (retry, loss) in enumerate(retries, 1):
+            result = refine(_scale_placements(retry, factor))
+            status += f", plate {plate + 1} retry {n} at {loss} cells, groups {result.attempts}"
+            if result.clear:
+                results[plate] = result
+                status += " clear"
+                break
+    if cfg.hybrid_opening_retries:
+        for plate, result in results.items():
+            if result.has_contact:
+                return [], status + f", plate {plate + 1} still in contact"
+    return [p for result in results.values() for p in result.poses], status
+
+
 def consolidate_hybrid(
     files: list[Path],
     baseline: list[Placement],
@@ -91,6 +142,21 @@ def consolidate_hybrid(
     """Return a checked improvement or the untouched raster layout."""
     if accepted_hashes is not None:
         accepted_hashes.clear()
+
+    def refine(poses: list[Placement]) -> GroupResult:
+        return refine_with_groups(
+            files,
+            poses,
+            cfg,
+            fulls,
+            origins,
+            rafts,
+            bodies,
+            fields,
+            border,
+            max_groups=cfg.hybrid_group_retries,
+        )
+
     best = baseline
     status = "Hybrid search"
     try:
@@ -109,27 +175,8 @@ def consolidate_hybrid(
             for proposal, detail in _proposals(cfg, geometry, orders, target, deadline):
                 attempts += 1
                 status += f", attempt {attempts}, {detail}"
-                candidate = []
-                for plate in sorted({p.plate for p in proposal}):
-                    poses = [p for p in proposal if p.plate == plate]
-                    result = refine_with_groups(
-                        files,
-                        poses,
-                        cfg,
-                        fulls,
-                        origins,
-                        rafts,
-                        bodies,
-                        fields,
-                        border,
-                        max_groups=cfg.hybrid_group_retries,
-                    )
-                    if result.attempts:
-                        status += f", plate {plate + 1} groups {result.attempts}"
-                    if result.has_contact and cfg.hybrid_opening_retries:
-                        status += f", plate {plate + 1} still in contact"
-                        break
-                    candidate.extend(result.poses)
+                candidate, diagnostic = _refine_proposal(geometry, proposal, cfg, refine)
+                status += diagnostic
                 if len(candidate) != len(proposal):
                     continue
                 candidate.sort(key=lambda p: p.piece)

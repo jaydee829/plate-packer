@@ -12,6 +12,10 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-26 — [PR #51](https://github.com/jaydee829/plate-packer/pull/51) — Retry a single stalled plate
+
+- Isolate one unresolved plate, preserving the other mesh placements. The first 48-sweep retry on Tome seed 4 reduced plate 3 from 673 to 413 coarse cells and cleared mesh refinement without group reseating.
+
 ### 2026-12-26 — [PR #49](https://github.com/jaydee829/plate-packer/pull/49) — Automatic hybrid retries
 
 - Added bounded group and opening retries on top of #47. Seed 1's second group cleared contact on plate 2. Seed 2's first reserve matched all 30 saved poses at sweep 76 with 1,360 overlap cells.

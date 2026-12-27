@@ -10,3 +10,5 @@ hybrid_budget_s = 2700
 # Additional handoffs per target and group reseatings per stalled plate.
 hybrid_opening_retries = 2
 hybrid_group_retries = 2
+# Optional extra 48-sweep walks when exactly one plate remains stalled.
+hybrid_plate_retries = 0

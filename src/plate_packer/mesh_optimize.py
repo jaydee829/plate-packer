@@ -411,6 +411,7 @@ class GroupResult:
     seed: list[Placement] | None
     attempts: list[list[int]] = field(default_factory=list)
     has_contact: bool = False
+    clear: bool = False
 
 
 def _solve_iterative(
@@ -448,6 +449,7 @@ def refine_with_groups(
     first = _solve_iterative(files, poses, cfg, fulls, origins, rafts)
     result = GroupResult(first.poses, first.poses, first.pair, [], None)
     result.has_contact = first.has_contact
+    result.clear = first.score[1] == 0
     if first.pair is None or max_groups == 0:
         return result
     g = Geometry(*[[{} for _ in fulls] for _ in range(3)], border)
@@ -494,6 +496,7 @@ def refine_with_groups(
             result.poses, result.group, result.seed = retry.poses, group, seed
             best = retry.score
             result.has_contact = retry.has_contact
+            result.clear = best[1] == 0
         if best[1] == 0 or len(result.attempts) >= max_groups:
             break
     return result

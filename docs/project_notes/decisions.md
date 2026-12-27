@@ -702,3 +702,22 @@ deadline still limits subsequent plate reductions.
 Keep ADR-027 as the acceptance gate. Only replace the incumbent and export
 hashes together after successful preflight. The retry policy was informed
 by known Tome failures. Measure generalization on unseen seeds separately.
+
+## ADR-029 — Isolate the last stalled plate (2026-12-26)
+
+Seed 4 abandoned two openings after reaching the third plate. Allow
+opt-in retries when one plate on a handoff remains unresolved. Keep
+the other refined plates fixed within that handoff. Do not mix plate
+assignments from different openings. Retry from the coarse snapshot
+because fine angles need not have prepared coarse masks.
+
+Reset the pair penalties and vary the random stream for each 48-sweep
+walk. Use distinct proposals only. Retain the original failed result
+unless a replacement clears mesh refinement. ADR-027 preflight remains
+mandatory before accepting a reduction. This is extra work during
+refinement, outside the opening timer. Keep it disabled by default
+pending evidence of reliability and cost across jobs.
+
+Determining whether just one plate stalled may require refining the
+remaining plates after the first contact. This costs more than ADR-028's
+early exit. The hybrid timer does not cap total elapsed time.

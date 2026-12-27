@@ -96,6 +96,18 @@ def _trajectory(
             raise ValueError(f"piece {i} cannot fit an empty plate")
         ps.append(p)
     ps.sort(key=lambda p: p.piece)
+    yield from _relax(g, ps, plates, count, seed, observe)
+
+
+def _relax(
+    g: Geometry,
+    ps: list[Placement],
+    plates: int,
+    count: int,
+    seed: int,
+    observe: Callable[[list[Placement]], None] | None = None,
+) -> Iterator[tuple[list[Placement] | None, int]]:
+    penalties: Counter[Key] = Counter()
     rng = Random(seed)
     errors = conflicts(g, ps, count)
 
@@ -368,3 +380,42 @@ def replay_minimum(
         if step == target:
             return observed
     raise ValueError("trajectory ended before target")
+
+
+def plate_retries(
+    g: Geometry, poses: list[Placement], count: int, seed: int, retries: int
+) -> Iterator[tuple[list[Placement], int]]:
+    """Restart penalty search on the residents of one coarse handoff plate."""
+    if len({p.plate for p in poses}) != 1 or len({p.piece for p in poses}) != len(poses):
+        raise ValueError("expected distinct residents of one plate")
+    # The fixed search indexes placements by piece ID. Map just the stalled
+    # residents into a dense range so no move can touch a cleared plate.
+    ids = sorted(p.piece for p in poses)
+    local = Geometry(
+        [g.bodies[i] for i in ids], [g.full[i] for i in ids], [g.fields[i] for i in ids], g.border
+    )
+    start = [
+        replace(p, piece=i, plate=0) for i, p in enumerate(sorted(poses, key=lambda p: p.piece))
+    ]
+    seen = {_pose_key(start)}
+    observed: list[Placement] = []
+
+    def capture(ps: list[Placement]) -> None:
+        observed[:] = ps
+
+    for attempt in range(retries):
+        best = None
+        minimum = float("inf")
+        for step, (solution, loss) in enumerate(
+            _relax(local, start, 1, count, seed + attempt, capture)
+        ):
+            current = solution or observed
+            if loss < minimum and _pose_key(current) not in seen:
+                minimum = loss
+                best = current.copy()
+            # Step zero is the unchanged handoff, before any sweeps.
+            if solution is not None or step == 48:
+                break
+        if best is not None:
+            seen.add(_pose_key(best))
+            yield [replace(p, piece=ids[p.piece], plate=poses[0].plate) for p in best], int(minimum)
