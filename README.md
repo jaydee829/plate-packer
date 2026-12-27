@@ -74,6 +74,19 @@ still pass the combined export checks. This option can add significant
 time outside the coarse budget, including refining later plates to find
 out whether only one stalled.
 
+Set `hybrid_balance = true` to experiment with balance-aware search.
+Rank each opening by its best sum of total overlap and the highest
+individual plate overlap at the same sweep. The handoff limit still
+uses total overlap. When at least three plates are occupied and one
+accounts for more than half the overlap, save the best such candidate
+per opening for any slots left after the preferred search. A timeout
+can still trigger refinement of these saved layouts.
+
+In this mode the most crowded plate goes first. Resolve each stalled
+plate immediately using its configured local retries before proceeding.
+Abandon the opening if any plate remains unresolved. Two plates use
+peak scoring without deferral. A single plate follows the ordinary search.
+
 The initial ordering search and hybrid halving each get 2,700 seconds by
 default. The hybrid clock starts after fine raster packing, includes rotation
 preparation and is checked between sweeps. For example, `--budget 900 --hybrid-budget 1800`

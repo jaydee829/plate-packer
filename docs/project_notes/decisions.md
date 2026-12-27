@@ -721,3 +721,22 @@ pending evidence of reliability and cost across jobs.
 Determining whether just one plate stalled may require refining the
 remaining plates after the first contact. This costs more than ADR-028's
 early exit. The hybrid timer does not cap total elapsed time.
+
+## ADR-030 — Try balanced handoffs and refine difficult plates first (2026-12-27)
+
+In five timed Tome handoffs, the plate with the largest share of overlap
+stalled first in its own mesh refinement. Three of eleven recorded
+openings concentrated a majority of overlap on one plate and all three
+failed. These observations motivate an opt-in priority rule, not a
+geometric infeasibility test.
+
+Rank by total plus peak overlap in each snapshot. Keep raw loss for the
+handoff threshold and replay. Defer strict majorities with at least three
+occupied plates and preserve the best deferred snapshot per opening
+within the existing attempt limit. One plate bypasses balancing. Two
+plates skip deferral to avoid requiring an exact tie.
+
+In this mode spend local retries as soon as a plate stalls, in descending
+initial overlap order. This trades ADR-029's one-stall restriction for
+early termination on the first unresolved plate. It may spend local
+retries on multiple plates. Keep the final mesh and export checks intact.
