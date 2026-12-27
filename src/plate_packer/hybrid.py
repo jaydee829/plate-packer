@@ -81,8 +81,12 @@ def consolidate_hybrid(
     fields: list[np.ndarray],
     border: np.ndarray,
     deadline: float,
+    *,
+    accepted_hashes: list[str] | None = None,
 ) -> tuple[list[Placement], str]:
     """Return a checked improvement or the untouched raster layout."""
+    if accepted_hashes is not None:
+        accepted_hashes.clear()
     best = baseline
     status = "Hybrid search"
     try:
@@ -110,13 +114,27 @@ def consolidate_hybrid(
                 if result.group:
                     status += f", plate {plate + 1} group {result.group}"
             candidate.sort(key=lambda p: p.piece)
-            checks = check_print(files, candidate, cfg, fulls, origins, rafts, cuts, border=border)
+            checks = check_print(
+                files, candidate, cfg, fulls, origins, rafts, cuts, border=border, hybrid=True
+            )
             status += f", checked {checks['pairs_checked']} pairs"
             if checks["ok"]:
                 if max(p.plate for p in candidate) >= target:
                     raise ValueError("proposal did not reduce plate count")
+                if accepted_hashes is not None:
+                    accepted_hashes[:] = checks["hashes"]
                 best = candidate
                 status += ", accepted"
+                if checks.get("screened"):
+                    status += f", screened {checks['screened']} containment pairs"
+                if checks.get("warnings"):
+                    ids = [w["piece"] for w in checks["warnings"]]
+                    omitted = sum(w["nonfinite"] for w in checks["warnings"])
+                    status += f", source mesh warnings on pieces {ids}"
+                    status += f", omitted {omitted} nonfinite faces. Inspect in slicer"
+                if checks["bands"]:
+                    plates = [b["plate"] for b in checks["bands"]]
+                    status += f", diagnostic band conflicts on plates {plates}"
                 continue
             failures = ", ".join(
                 f"{k}={len(checks[k])}"
