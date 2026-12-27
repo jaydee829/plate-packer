@@ -2,6 +2,11 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Hybrid retries (2026-12-26)
+
+- In `[packing]`, `hybrid_group_retries` defaults to 2 distinct reseatings per stalled plate. `hybrid_opening_retries` defaults to 2 additional handoffs per plate count. Zero disables the corresponding retry.
+- Allow up to 96 more sweeps per reserve and up to 12 sweeps after crossing. The remaining coarse budget can truncate either. Expensive mesh work pauses this clock between attempts at the same count.
+
 ## Hybrid export (2026-12-26)
 
 - The 0.2 mm exterior grid is limited to 500 million cells per target. Memory or validation failure retains the incumbent. At the cap the cell, boolean and int32 label arrays alone require about 3 GB before temporaries and meshes.

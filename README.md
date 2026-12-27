@@ -49,9 +49,21 @@ stop search above the true minimum for continuous mesh placements.
 Above the target, the packer tries one fewer plate at a time. It varies the first two
 pieces and uses successive halving, starting with six sweeps. The first
 layout with at most 1,500 overlapping cells at 0.4 mm goes to coarse-to-fine
-FCL translation and rotation. The threshold scales with cell area. A stalled
-plate gets one automatic group retry. Group selection has only been evaluated
-on one Tome layout and perturbations of it.
+FCL translation and rotation. The threshold scales with cell area. If refinement stalls,
+the solver tries to move the group blocking the easiest escape. If that
+fails, it probes the first blocker and its neighbor for a different group.
+Each retry starts from the same stalled poses and keeps the best mesh score.
+
+If an opening fails, the solver resumes promising alternatives that
+successive halving had set aside. It first revisits the lowest initial
+overlap among orders dropped at the first cut, then ranks the remaining
+orders by best overlap. It can resume up to six orders for 96 more sweeps
+each and try a fresh random walk from the original opening. A retry
+can look up to 12 sweeps beyond its first
+threshold crossing to keep the lowest overlap. Duplicate poses are skipped.
+The defaults allow two group retries per plate and two additional handoffs
+per target. Set `hybrid_group_retries = 1` and `hybrid_opening_retries = 0`
+under `[packing]` to limit the search to a single handoff and one group retry.
 
 The initial ordering search and hybrid halving each get 2,700 seconds by
 default. The hybrid clock starts after fine raster packing, includes rotation
@@ -60,8 +72,9 @@ allows 15 minutes for ordering and 30 minutes for halving. Use
 `--hybrid-budget 0` to keep only the raster search. Fine packing, mesh
 refinement and preflight can add minutes, require several GB of RAM and
 temporarily write a second set of STLs. The report records the handoff and
-whether each proposal passed preflight. Accepted reductions share the same
-deadline. Search stops at the target, on a failed attempt, or on timeout.
+any remaining contacts or preflight failures. Accepted reductions share the same
+deadline. Search stops at the target, on exhaustion of alternatives, or
+on timeout. Mesh retries and preflight can add substantial wall time.
 The last accepted layout (or the original raster layout) proceeds to
 export verification.
 

@@ -42,18 +42,20 @@ def test_stop_after_checked_steps(monkeypatch: pytest.MonkeyPatch, outcome: str)
     monkeypatch.setattr(hybrid, "monotonic", lambda: 1.0)
     monkeypatch.setattr("plate_packer.target.monotonic", lambda: 1.0)
 
-    def proposal(*args: object) -> tuple[list[Placement], str]:
+    def proposal(*args: object) -> list[tuple[list[Placement], str]]:
         n = args[-2]
         assert isinstance(n, int)
         calls.append((n, args[-1]))
-        return [Placement(i, i % n, 0, 0, 0.0) for i in range(3)], "test"
+        return [([Placement(i, i % n, 0, 0, 0.0) for i in range(3)], "test")]
 
-    def refine(files: object, poses: list[Placement], *args: object) -> SimpleNamespace:
+    def refine(
+        files: object, poses: list[Placement], *args: object, **kwargs: object
+    ) -> SimpleNamespace:
         if len(calls) == 2 and outcome == "error":
             raise RuntimeError("failed refinement")
-        return SimpleNamespace(poses=poses, group=[])
+        return SimpleNamespace(poses=poses, group=[], attempts=[], has_contact=False)
 
-    monkeypatch.setattr(hybrid, "_proposal", proposal)
+    monkeypatch.setattr(hybrid, "_proposals", proposal)
     monkeypatch.setattr(
         hybrid,
         "refine_with_groups",

@@ -1,5 +1,6 @@
 """Choose a small reinsertion group by probing raster obstructions."""
 
+from collections.abc import Iterator
 from dataclasses import replace
 from itertools import product
 
@@ -89,3 +90,19 @@ def select_group(
         return [i, next(j for j in pair if j != i)]
     chain[0], chain[1] = chain[1], chain[0]
     return chain
+
+
+def group_candidates(
+    g: Geometry, poses: list[Placement], pair: tuple[int, int], count: int
+) -> Iterator[list[int]]:
+    """Follow new blocking pairs without repeatedly rotating the same pivot."""
+    seen = set()
+    emitted = set()
+    while frozenset(pair) not in seen:
+        seen.add(frozenset(pair))
+        group = select_group(g, poses, pair, count)
+        if tuple(group) in emitted:
+            break
+        emitted.add(tuple(group))
+        yield group
+        pair = group[0], group[1]

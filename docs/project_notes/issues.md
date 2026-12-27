@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-26 — [PR #49](https://github.com/jaydee829/plate-packer/pull/49) — Automatic hybrid retries
+
+- Added bounded group and opening retries on top of #47. Seed 1's second group cleared contact on plate 2. Seed 2's first reserve matched all 30 saved poses at sweep 76 with 1,360 overlap cells.
+- These checkpoint comparisons informed the search rule. Test fresh seeds separately before estimating reliability.
+
 ### 2026-12-26 — [PR #47](https://github.com/jaydee829/plate-packer/pull/47)
 
 Hybrid reductions now screen possible containment and use the exported mesh
