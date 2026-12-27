@@ -65,6 +65,15 @@ The defaults allow two group retries per plate and two additional handoffs
 per target. Set `hybrid_group_retries = 1` and `hybrid_opening_retries = 0`
 under `[packing]` to limit the search to a single handoff and one group retry.
 
+To try repairing one remaining plate before changing openings, set
+`hybrid_plate_retries = 3` under `[packing]` (default 0). Each retry
+starts from the original coarse poses of that plate, resets penalties and
+changes the random moves. It sends the best distinct pose from up to 48
+sweeps to mesh refinement. The other plates stay fixed. All plates must
+still pass the combined export checks. This option can add significant
+time outside the coarse budget, including refining later plates to find
+out whether only one stalled.
+
 The initial ordering search and hybrid halving each get 2,700 seconds by
 default. The hybrid clock starts after fine raster packing, includes rotation
 preparation and is checked between sweeps. For example, `--budget 900 --hybrid-budget 1800`

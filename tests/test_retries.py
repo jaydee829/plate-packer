@@ -101,7 +101,7 @@ def test_retry_resumes_eliminated_opening_and_keeps_best_crossing(
 def test_retry_limits_are_nonnegative_integers(bad: object) -> None:
     from plate_packer.config import _validate
 
-    for name in ("hybrid_opening_retries", "hybrid_group_retries"):
+    for name in ("hybrid_opening_retries", "hybrid_group_retries", "hybrid_plate_retries"):
         with pytest.raises(ValueError, match=name):
             _validate(replace(PackConfig(), **{name: bad}))
 

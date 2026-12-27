@@ -4,6 +4,8 @@ This file tracks important project configuration, constants, and environment det
 
 ## Hybrid retries (2026-12-26)
 
+- `hybrid_plate_retries` defaults to zero. Each extra walk keeps the failed plate’s membership fixed and uses up to 48 coarse sweeps before mesh refinement.
+
 - In `[packing]`, `hybrid_group_retries` defaults to 2 distinct reseatings per stalled plate. `hybrid_opening_retries` defaults to 2 additional handoffs per plate count. Zero disables the corresponding retry.
 - Allow up to 96 more sweeps per reserve and up to 12 sweeps after crossing. The remaining coarse budget can truncate either. Expensive mesh work pauses this clock between attempts at the same count.
 
