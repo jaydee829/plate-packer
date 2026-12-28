@@ -2,6 +2,10 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Balanced hybrid search (2026-12-27)
+
+- `hybrid_balance` defaults to false. It enables peak scoring, deferral on three or more occupied plates and hardest-first refinement. Deferred layouts share the existing handoff cap.
+
 ## Hybrid retries (2026-12-26)
 
 - `hybrid_plate_retries` defaults to zero. Each extra walk keeps the failed plate’s membership fixed and uses up to 48 coarse sweeps before mesh refinement.

@@ -11,7 +11,13 @@ import numpy as np
 from plate_packer.angles import angle_candidates
 from plate_packer.config import PackConfig
 from plate_packer.diagnostics import Geometry
-from plate_packer.fixed_search import first_orders, halving, paired_orders, plate_retries
+from plate_packer.fixed_search import (
+    first_orders,
+    halving,
+    paired_orders,
+    plate_losses,
+    plate_retries,
+)
 from plate_packer.improve import _prerotate_paired, _scale_placements
 from plate_packer.loading import conservative_downsample
 from plate_packer.mesh_optimize import GroupResult, refine_with_groups
@@ -61,15 +67,23 @@ def _proposals(
         cfg.seed,
         handoff=limit,
         retries=cfg.hybrid_opening_retries,
+        balanced=cfg.hybrid_balance,
         deadline=deadline,
     ):
         trial = rows[-1]
         if trial.proposal:
+            detail = ""
+            if cfg.hybrid_balance:
+                loads = plate_losses(geometry, trial.proposal, cfg.z_bands)
+                detail = f", plate cells {[loads[k] for k in sorted(loads)]}"
+                if trial.deferred:
+                    detail += ", deferred fallback"
             yield (
                 _scale_placements(trial.proposal, factor),
                 (
                     f"handoff at {trial.history[-1]} cells, sweep {len(trial.history) - 1}, "
                     f"first pieces {trial.order[:2]}, seed {cfg.seed + int(trial.restarted)}"
+                    f"{detail}"
                 ),
             )
 
@@ -80,17 +94,49 @@ def _refine_proposal(
     cfg: PackConfig,
     refine: Callable[[list[Placement]], GroupResult],
 ) -> tuple[list[Placement], str]:
-    """Keep clear plates fixed while retrying a single unresolved plate."""
+    """Refine in priority order or retry the sole unresolved plate after the first pass."""
+    factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
+
+    def repair(plate: int, poses: list[Placement]) -> GroupResult | None:
+        nonlocal status
+        # Only the original handoff has exact coarse-grid angles and anchors.
+        if any(p.row % factor or p.col % factor for p in poses):
+            status += f", skipped plate {plate + 1} retry off coarse grid"
+            return None
+        coarse = [replace(p, row=p.row // factor, col=p.col // factor) for p in poses]
+        retries = plate_retries(geometry, coarse, cfg.z_bands, cfg.seed, cfg.hybrid_plate_retries)
+        for n, (retry, loss) in enumerate(retries, 1):
+            result = refine(_scale_placements(retry, factor))
+            status += f", plate {plate + 1} retry {n} at {loss} cells, groups {result.attempts}"
+            if result.clear:
+                status += " clear"
+                return result
+        return None
+
     results = {}
     stalled = []
     contact = None
     status = ""
-    for plate in sorted({p.plate for p in proposal}):
+    plates = sorted({p.plate for p in proposal})
+    prioritized = cfg.hybrid_balance and len(plates) > 1
+    if prioritized:
+        coarse = [replace(p, row=p.row // factor, col=p.col // factor) for p in proposal]
+        loads = plate_losses(geometry, coarse, cfg.z_bands)
+        plates.sort(key=lambda plate: -loads[plate])
+        status += f", refinement order {[plate + 1 for plate in plates]}"
+    for plate in plates:
         poses = [p for p in proposal if p.plate == plate]
         result = refine(poses)
         results[plate] = result
         if result.attempts:
             status += f", plate {plate + 1} groups {result.attempts}"
+        if prioritized:
+            if not result.clear:
+                repaired = repair(plate, poses)
+                if repaired is None:
+                    return [], status + f", plate {plate + 1} unresolved"
+                results[plate] = repaired
+            continue
         if cfg.hybrid_plate_retries and not result.clear:
             stalled.append((plate, poses))
         if result.has_contact:
@@ -104,19 +150,9 @@ def _refine_proposal(
 
     if len(stalled) == 1:
         plate, poses = stalled[0]
-        # Only the original handoff has exact coarse-grid angles and anchors.
-        factor = round(cfg.coarse_res_mm / cfg.working_res_mm)
-        if any(p.row % factor or p.col % factor for p in poses):
-            return [], status + f", skipped plate {plate + 1} retry off coarse grid"
-        coarse = [replace(p, row=p.row // factor, col=p.col // factor) for p in poses]
-        retries = plate_retries(geometry, coarse, cfg.z_bands, cfg.seed, cfg.hybrid_plate_retries)
-        for n, (retry, loss) in enumerate(retries, 1):
-            result = refine(_scale_placements(retry, factor))
-            status += f", plate {plate + 1} retry {n} at {loss} cells, groups {result.attempts}"
-            if result.clear:
-                results[plate] = result
-                status += " clear"
-                break
+        repaired = repair(plate, poses)
+        if repaired is not None:
+            results[plate] = repaired
     if cfg.hybrid_opening_retries:
         for plate, result in results.items():
             if result.has_contact:

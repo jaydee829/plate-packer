@@ -170,6 +170,7 @@ class Trial:
     error: str | None = None
     proposal: list[Placement] | None = None
     restarted: bool = False
+    deferred: bool = False
 
 
 def _pose_key(poses: list[Placement]) -> tuple:
@@ -198,6 +199,54 @@ def _reserve_orders(
     return ranked[:6]
 
 
+def plate_losses(g: Geometry, poses: list[Placement], count: int) -> dict[int, int]:
+    """Count shared cells per plate, including clear plates in the result."""
+    plates = {p.piece: p.plate for p in poses}
+    losses = dict.fromkeys(plates.values(), 0)
+    for (i, _, _), n in conflicts(g, poses, count).items():
+        losses[plates[i]] += n
+    return losses
+
+
+class _Balance:
+    """Keep each opening's best concentrated snapshot for fallback."""
+
+    def __init__(self, g: Geometry, count: int) -> None:
+        self.g = g
+        self.count = count
+        self.deferred: dict[tuple, tuple[int, Trial]] = {}
+
+    def assess(
+        self,
+        order: list[int],
+        history: list[int],
+        poses: list[Placement],
+        limit: int | None,
+        restarted: bool = False,
+    ) -> tuple[int, bool]:
+        total = history[-1]
+        # Promotion needs the peak even before a path reaches the handoff limit.
+        loads = plate_losses(self.g, poses, self.count)
+        peak = max(loads.values(), default=0)
+        score = total + peak
+        if len(loads) < 3 or 2 * peak <= total or limit is None or total > limit:
+            return score, False
+        key = (tuple(order), restarted)
+        if key not in self.deferred or score < self.deferred[key][0]:
+            self.deferred[key] = (
+                score,
+                Trial(
+                    order,
+                    None,
+                    history.copy(),
+                    proposal=poses.copy(),
+                    restarted=restarted,
+                    deferred=True,
+                ),
+            )
+        return score, True
+
+
 def _standby(
     orders: list[list[int]],
     histories: list[list[int]],
@@ -211,10 +260,14 @@ def _standby(
     retries: int,
     dropped: list[int],
     restart: Iterator[tuple[list[Placement] | None, int]],
+    balance: _Balance | None,
+    ranks: list[list[int]],
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Resume promising discarded openings, then diversify the winner's random moves."""
     emitted = {_pose_key(primary)}
-    active = _reserve_orders(orders, histories, winner, dropped)
+    # Freeze reserve selection before resuming paths. Only the raw histories
+    # continue to grow because standby does not run another promotion round.
+    active = _reserve_orders(orders, ranks, winner, dropped)
     paths[winner] = restart
     histories[winner] = []
     active.append(winner)
@@ -223,6 +276,7 @@ def _standby(
     for i in active:
         history = histories[i]
         best = None
+        best_score = float("inf")
         end = len(history) + 16 * initial
         while len(history) < end:
             if deadline is not None and monotonic() >= deadline:
@@ -232,7 +286,13 @@ def _standby(
             except StopIteration:
                 break
             history.append(loss)
-            if loss <= handoff and (best is None or loss < best.history[-1]):
+            score, skip = loss, False
+            if balance and loss <= handoff:
+                score, skip = balance.assess(
+                    orders[i], history, layout or observed, handoff, i == winner
+                )
+            if loss <= handoff and not skip and score < best_score:
+                best_score = score
                 if best is None:
                     end = len(history) + 2 * initial
                 best = Trial(
@@ -272,6 +332,57 @@ def halving(
     handoff: int | None = None,
     retries: int = 0,
     deadline: float | None = None,
+    balanced: bool = False,
+) -> Iterator[tuple[int, list[Trial]]]:
+    """Try balanced handoffs first, then fill unused slots from saved proposals."""
+    balance = _Balance(g, count) if balanced and plates > 1 and handoff is not None else None
+    rounds = _rounds(
+        g,
+        orders,
+        plates,
+        count,
+        initial,
+        seed,
+        report,
+        verify,
+        handoff=handoff,
+        retries=retries,
+        deadline=deadline,
+        balance=balance,
+    )
+    if balance is None:
+        yield from rounds
+        return
+    emitted = set()
+    for budget, rows in rounds:
+        if rows and rows[-1].proposal:
+            emitted.add(_pose_key(rows[-1].proposal))
+        yield budget, rows
+        if len(emitted) >= 1 + retries:
+            return
+    # A timeout prevents new sweeps but cannot invalidate an earlier crossing.
+    for _, trial in sorted(balance.deferred.values(), key=lambda item: item[0]):
+        if trial.proposal and (key := _pose_key(trial.proposal)) not in emitted:
+            emitted.add(key)
+            yield len(trial.history) - 1, [trial]
+            if len(emitted) >= 1 + retries:
+                return
+
+
+def _rounds(
+    g: Geometry,
+    orders: list[list[int]],
+    plates: int,
+    count: int,
+    initial: int,
+    seed: int,
+    report: Callable[[int, Trial], None] | None = None,
+    verify: Callable[[list[Placement]], None] | None = None,
+    *,
+    handoff: int | None = None,
+    retries: int = 0,
+    deadline: float | None = None,
+    balance: _Balance | None = None,
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Double cumulative rounds while retaining the better half, rounded up.
 
@@ -296,6 +407,7 @@ def halving(
         for o in orders
     ]
     histories: list[list[int]] = [[] for _ in orders]
+    ranks: list[list[int]] = [[] for _ in orders]
     active = list(range(len(orders)))
     dropped: list[int] = []
     budget = initial
@@ -305,13 +417,20 @@ def halving(
         for i in active:
             history = histories[i]
             layout = None
+            skip = False
             try:
                 while len(history) <= budget:
                     if deadline is not None and monotonic() >= deadline:
                         return
                     layout, loss = next(paths[i])
                     history.append(loss)
-                    if handoff is not None and loss <= handoff:
+                    score, skip = loss, False
+                    if balance:
+                        score, skip = balance.assess(
+                            orders[i], history, layout or observed, handoff
+                        )
+                    ranks[i].append(score)
+                    if handoff is not None and loss <= handoff and not skip:
                         break
                     if layout is not None:
                         if verify is not None:
@@ -320,7 +439,7 @@ def halving(
             except ValueError as exc:
                 row = Trial(orders[i], None, history.copy(), str(exc))
             else:
-                if handoff is not None and history[-1] <= handoff:
+                if handoff is not None and history[-1] <= handoff and not skip:
                     # Even a coarse zero needs independent fine and mesh validation.
                     rows.append(
                         Trial(orders[i], None, history.copy(), proposal=layout or observed.copy())
@@ -345,6 +464,8 @@ def halving(
                             retries,
                             dropped,
                             _trajectory(g, orders[i], plates, count, seed + 1, capture),
+                            balance,
+                            ranks,
                         )
                     return
                 eligible.append(i)
@@ -355,7 +476,7 @@ def halving(
         yield budget, rows
         if len(active) == 1 or any(row.layout is not None for row in rows):
             return
-        eligible.sort(key=lambda i: (min(histories[i]), histories[i][-1], i))
+        eligible.sort(key=lambda i: (min(ranks[i]), ranks[i][-1], i))
         active = eligible[: (len(eligible) + 1) // 2]
         if budget == initial:
             dropped = eligible[len(active) :]

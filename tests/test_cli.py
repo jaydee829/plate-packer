@@ -865,3 +865,17 @@ def test_only_preflighted_bytes_inherit_hybrid_acceptance(
     ) in result.output
     report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
     assert ("FAILED" if changed else "match hybrid mesh preflight") in report
+
+
+def test_balanced_pack_already_on_one_plate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _setup(tmp_path, monkeypatch)
+    (tmp_path / "config.toml").write_text(
+        TEST_CONFIG + "hybrid_balance = true\nhybrid_plate_retries = 3\n", encoding="utf-8"
+    )
+    result = runner.invoke(app, ["pack", str(src), "--budget", "1", "--hybrid-budget", "10"])
+    assert result.exit_code == 0, result.output
+    assert "2 pieces -> 1 plate(s)" in result.output
+    assert "trying 0 plate" not in result.output
+    assert "verify plate_01.stl: ok" in result.output
