@@ -112,7 +112,7 @@ def _read_selection(from_file: Path) -> list[Path]:
         raise typer.BadParameter(f"--from-file: {from_file} does not exist")
     entries = [
         Path(s)
-        for line in from_file.read_text(encoding="utf-8").splitlines()
+        for line in from_file.read_text(encoding="utf-8-sig").splitlines()
         if (s := line.strip()) and not s.startswith("#")
     ]
     missing = [p for p in entries if not p.exists()]
