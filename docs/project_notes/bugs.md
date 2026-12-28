@@ -12,6 +12,18 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2026-12-28 — Tome seed 5 memory pressure on deferred plate 3
+
+- With balanced hybrid search and three isolated retries, the first local retry on the second opening hit a NumPy allocation failure. The four-plate fallback verified. Another run exited with Windows code 3221226505 at the same stage.
+- The cause is unconfirmed. Fresh-process retries completed, as did an end-to-end benchmark with explicit garbage collection between plate refinements in the harness. Neither observation establishes a production fix.
+- Inspect the hybrid report for errors even after a verified fallback. Track peak committed memory across repeated solves before changing solver memory management. See [PR #52](https://github.com/jaydee829/plate-packer/pull/52).
+
+### 2026-12-26 — Tome openings stall above a reachable target
+
+- Seed 1 left a mesh contact after the first group. Probing the blocker again found a different group that cleared the same stall.
+- Seed 2 discarded a viable opening in 31st place out of 60 after six sweeps. Reserve one early elimination by initial loss and compare its best pose after crossing the threshold.
+- Retain the checked incumbent through every failure. See [PR #49](https://github.com/jaydee829/plate-packer/pull/49).
+
 ### 2026-12-26 - [#31](https://github.com/jaydee829/plate-packer/issues/31): False missing paths in UTF-8 selection lists
 
 - `strip()` left a leading BOM attached to the first path or `#` comment.

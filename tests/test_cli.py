@@ -1,6 +1,7 @@
 """CLI smoke tests over a tmp tree with synthetic STLs."""
 
 import json
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -777,13 +778,13 @@ def test_pack_report_contains_restart_summary(tmp_path, monkeypatch):
     assert ", restarts " in result.output
 
 
-def test_default_hybrid_rejects_impossible_consolidation(
+def test_default_hybrid_stops_at_raster_target(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     src = _setup(tmp_path, monkeypatch, boxes=((18, 18, 5),) * 4)
     result = runner.invoke(app, ["pack", str(src)])
     assert result.exit_code == 0, result.output
-    assert "no handoff, retained raster layout" in result.output
+    assert "geometry target 2 plate(s), target reached" in result.output
     assert (tmp_path / "plates" / "plate_02.stl").exists()
 
 
@@ -804,7 +805,7 @@ def test_hybrid_budget_starts_after_fine_packing(
     from plate_packer.improve import ImproveResult
     from plate_packer.packer import Placement
 
-    src = _setup(tmp_path, monkeypatch, boxes=((22, 22, 5),) * 2)
+    src = _setup(tmp_path, monkeypatch, boxes=((12, 12, 5),) * 2)
     with (tmp_path / "config.toml").open("a") as f:
         print("hybrid_budget_s=37.5", file=f)
     now = 100.0
@@ -816,16 +817,19 @@ def test_hybrid_budget_starts_after_fine_packing(
         now += 5000
         return ImproveResult([Placement(i, i, 0, 0, 0.0) for i in range(2)], 1, 0, 0.0, 0.0)
 
-    def probe(*args: Any) -> tuple[list[Placement], str]:
+    def probe(*args: Any) -> Iterator[tuple[list[Placement], str]]:
         deadlines.append(args[-1])
-        return [], "no handoff"
+        return iter(())
 
     monkeypatch.setattr(cli, "monotonic", lambda: now)
     monkeypatch.setattr(cli, "improve", slow)
-    monkeypatch.setattr("plate_packer.hybrid._proposal", probe)
+    monkeypatch.setattr("plate_packer.hybrid.monotonic", lambda: now)
+    monkeypatch.setattr("plate_packer.target.monotonic", lambda: now)
+    monkeypatch.setattr("plate_packer.hybrid._proposals", probe)
     result = runner.invoke(app, ["pack", str(src), "--budget", "3", *extra])
     assert result.exit_code == 0, result.output
     assert deadlines == [now + expected]
+    assert "no handoff, retained raster layout" in result.output
 
 
 def test_zero_hybrid_budget_keeps_improvement(
@@ -843,3 +847,49 @@ def test_cli_rejects_invalid_hybrid_budget(tmp_path: Path, bad: str) -> None:
     result = runner.invoke(app, ["pack", str(tmp_path), "--hybrid-budget", bad])
     assert result.exit_code == 2
     assert "finite" in result.output
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_only_preflighted_bytes_inherit_hybrid_acceptance(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, changed: bool
+) -> None:
+    from typing import Any
+
+    import plate_packer.cli as cli
+    from plate_packer.improve import ImproveResult
+    from plate_packer.packer import Placement
+
+    src = _setup(tmp_path, monkeypatch)
+    baseline = [Placement(i, i, 0, 0, 0.0) for i in range(2)]
+    monkeypatch.setattr(cli, "improve", lambda *a, **kw: ImproveResult(baseline, 1, 0, 0.0, 0.0))
+    writer = cli.export_plates
+
+    def write(*args: Any, **kwargs: Any) -> list[Path]:
+        paths = writer(*args, **kwargs)
+        if changed:
+            with paths[0].open("r+b") as stream:
+                stream.write(b"altered header")
+        return paths
+
+    monkeypatch.setattr(cli, "export_plates", write)
+    result = runner.invoke(app, ["pack", str(src)])
+    assert result.exit_code == int(changed), result.output
+    assert (
+        "differs from hybrid preflight" if changed else "match hybrid mesh preflight"
+    ) in result.output
+    report = (tmp_path / "plates" / "report.txt").read_text(encoding="utf-8")
+    assert ("FAILED" if changed else "match hybrid mesh preflight") in report
+
+
+def test_balanced_pack_already_on_one_plate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    src = _setup(tmp_path, monkeypatch)
+    (tmp_path / "config.toml").write_text(
+        TEST_CONFIG + "hybrid_balance = true\nhybrid_plate_retries = 3\n", encoding="utf-8"
+    )
+    result = runner.invoke(app, ["pack", str(src), "--budget", "1", "--hybrid-budget", "10"])
+    assert result.exit_code == 0, result.output
+    assert "2 pieces -> 1 plate(s)" in result.output
+    assert "trying 0 plate" not in result.output
+    assert "verify plate_01.stl: ok" in result.output

@@ -2,6 +2,27 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Balanced hybrid search (2026-12-27)
+
+- `hybrid_balance` defaults to false. It enables peak scoring, deferral on three or more occupied plates and hardest-first refinement. Deferred layouts share the existing handoff cap.
+
+## Hybrid retries (2026-12-26)
+
+- `hybrid_plate_retries` defaults to zero. Each extra walk keeps the failed plate’s membership fixed and uses up to 48 coarse sweeps before mesh refinement.
+
+- In `[packing]`, `hybrid_group_retries` defaults to 2 distinct reseatings per stalled plate. `hybrid_opening_retries` defaults to 2 additional handoffs per plate count. Zero disables the corresponding retry.
+- Allow up to 96 more sweeps per reserve and up to 12 sweeps after crossing. The remaining coarse budget can truncate either. Expensive mesh work pauses this clock between attempts at the same count.
+
+## Hybrid export (2026-12-26)
+
+- The 0.2 mm exterior grid is limited to 500 million cells per target. Memory or validation failure retains the incumbent. At the cap the cell, boolean and int32 label arrays alone require about 3 GB before temporaries and meshes.
+- Only byte-identical final STL files inherit hybrid preflight. The hash comparison replaces a duplicate shadow check on those files. Band collisions remain diagnostic on this path. Inspect source warnings in the slicer.
+
+## Hybrid target (2026-12-26)
+
+- Measure at 0, 1.5, 3 and 3.5 mm from the usable edges. These windows sample full area, a narrow rim sensitive to discs and the strongest region of the Tome sweep. Keep the configured edge margin unchanged.
+- The handoff threshold remains 1,500 cells at 0.4 mm, scaled by cell area. All reductions share one hybrid deadline.
+
 ## Project Overview
 - As of 2026-12-25, ADR-025 gives hybrid halving its own 2,700 seconds
   after raster packing. Set `packing.hybrid_budget_s` or `--hybrid-budget`

@@ -648,3 +648,101 @@ together can now take about 90 minutes at defaults, plus sweep overrun
 and untimed work. Hybrid preparation consumes the second allowance.
 Check the deadline between sweeps and allow refinement and preflight
 to finish after handoff. Preserve greedy-only mode.
+
+## ADR-026 — Stop hybrid search at a geometry-based target (2026-12-26)
+
+Keep ADR-025's single hybrid deadline across successive one-plate reductions.
+Each step must pass the existing mesh and export preflight before replacing
+the incumbent. Stop at the first failed step or once the incumbent reaches
+the rounded raster estimate. This can skip feasible continuous placements
+below the estimate. We accept that trade-off to avoid expensive attempts
+after reaching a plausible minimum. The target never certifies a layout.
+
+In the fine lowest band, reserve only enclosed pockets smaller than every
+edge-connected main body. Independently minimize interior area over fitting
+angles and translations per piece. Take the strongest ratio across windows
+and plain body area. On Tome the 3 mm window gave 2.036 plate equivalents
+versus 1.850 for body area alone. No universal waste percentage is assumed.
+
+## ADR-027 — Verify hybrid reductions on the exported geometry (2026-12-26)
+
+Supersedes ADR-024's band veto for default hybrid reductions only. In Tome
+seed 0 all 136 pairs cleared FCL spacing, while all three plates conflicted
+in projection. Check the temporary export, compare against finite source faces,
+screen possible enclosure in both directions after refinement and require
+identical final bytes. Keep bounds, shadow, FCL clearance and unresolved
+containment as blockers. Preserve strict raster and local mode behavior.
+The exterior screen is conservative around surfaces and can leak through
+open meshes. Report warnings so the user can inspect slicer repairs.
+
+When omission of invalid source faces leaves an open surface, treat that
+opening as a warning. Compare the transformed result with the filtered
+source to detect loss of closure introduced during export.
+
+## ADR-028 — Retry blocked groups and discarded openings (2026-12-26)
+
+Experimental defaults based on Tome seeds 1 and 2.
+
+Keep the first handoff unchanged. When a plate stalls, probe the first
+blocker and the neighbor it obstructs as another pair. Reseat each group
+independently from the original stall. Stop on clearance or a repeated
+pair. By default try at most two distinct reseatings per plate.
+
+On rejection, resume the opening with the smallest initial overlap among
+first-round eliminations. This reserves a chance for slow starts because
+ranking by minimum overlap favors orders that received more sweeps.
+Fill the rest of six slots by best observed overlap. Keep reversed starts
+eligible because order can change placements. Skip equivalent proposals
+after normalizing plate labels. Finally allow a fresh walk on the original
+order with the next seed. Default to two additional mesh handoffs per
+target. Charge resumed sweeps against the remaining coarse budget, pausing
+it during mesh work between attempts at the same target. The original
+deadline still limits subsequent plate reductions.
+
+Keep ADR-027 as the acceptance gate. Only replace the incumbent and export
+hashes together after successful preflight. The retry policy was informed
+by known Tome failures. Measure generalization on unseen seeds separately.
+
+## ADR-029 — Isolate the last stalled plate (2026-12-26)
+
+Seed 4 abandoned two openings after reaching the third plate. Allow
+opt-in retries when one plate on a handoff remains unresolved. Keep
+the other refined plates fixed within that handoff. Do not mix plate
+assignments from different openings. Retry from the coarse snapshot
+because fine angles need not have prepared coarse masks.
+
+Reset the pair penalties and vary the random stream for each 48-sweep
+walk. Use distinct proposals only. Retain the original failed result
+unless a replacement clears mesh refinement. ADR-027 preflight remains
+mandatory before accepting a reduction. This is extra work during
+refinement, outside the opening timer. Keep it disabled by default
+pending evidence of reliability and cost across jobs.
+
+Determining whether just one plate stalled may require refining the
+remaining plates after the first contact. This costs more than ADR-028's
+early exit. The hybrid timer does not cap total elapsed time.
+
+## ADR-030 — Try balanced handoffs and refine difficult plates first (2026-12-27)
+
+In five timed Tome handoffs, the plate with the largest share of overlap
+stalled first in its own mesh refinement. Three of eleven recorded
+openings concentrated a majority of overlap on one plate and all three
+failed. These observations motivate an opt-in priority rule, not a
+geometric infeasibility test.
+
+Rank by total plus peak overlap in each snapshot. Keep raw loss for the
+handoff threshold and replay. Defer strict majorities with at least three
+occupied plates and preserve the best deferred snapshot per opening
+within the existing attempt limit. One plate bypasses balancing. Two
+plates skip deferral to avoid requiring an exact tie.
+
+In this mode spend local retries as soon as a plate stalls, in descending
+initial overlap order. This trades ADR-029's one-stall restriction for
+early termination on the first unresolved plate. It may spend local
+retries on multiple plates. Keep the final mesh and export checks intact.
+
+The opt-in mode counts per-plate conflicts on each ranking sweep. This
+adds raster work inside the existing timer. For multiple plates, reject
+any unresolved refinement even with zero retries, including a spacing
+deficit without contact. This can forgo a preflight on an inconclusive
+scan. Every candidate accepted still needs full preflight.

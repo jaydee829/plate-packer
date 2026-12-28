@@ -101,7 +101,9 @@ def _stl_records(tris: np.ndarray) -> np.ndarray:
 _STL_HEADER = b"plate_packer binary STL".ljust(80, b"\x00")
 
 
-def export_plates(files, placements, transforms, output_dir: Path) -> list[Path]:
+def export_plates(
+    files, placements, transforms, output_dir: Path, *, finite_only: bool = False
+) -> list[Path]:
     """One merged binary STL per plate, written by streaming transformed
     triangle records piece-by-piece. Peak memory stays bounded to a single
     piece -- never the whole plate, and never trimesh's float64 triangle/cross/
@@ -121,9 +123,15 @@ def export_plates(files, placements, transforms, output_dir: Path) -> list[Path]
             for pl in placements:
                 if pl.plate != plate_idx:
                     continue
-                tris = _transform_triangles(
-                    read_stl_triangles(files[pl.piece]), transforms[pl.piece]
-                )
+                source = read_stl_triangles(files[pl.piece])
+                if finite_only:
+                    source = source[np.isfinite(source).all(axis=(1, 2))]
+                    if not len(source):
+                        raise ValueError("No finite source triangles")
+                tris = _transform_triangles(source, transforms[pl.piece])
+                del source
+                if finite_only and not np.isfinite(tris).all():
+                    raise ValueError("Transform produced invalid coordinates")
                 fh.write(_stl_records(tris).tobytes())
                 total += len(tris)
             fh.seek(80)
@@ -154,6 +162,10 @@ def _rasterize_plate_shadow(mesh, working_res_mm, plate_mm, tol_px):
     for tri in clipped:
         cv2.fillConvexPoly(canvas, tri, 1)
     return canvas, int(oob.sum())
+
+
+class BandCollisionError(ValueError):
+    """Two projected parts overlap in at least one raster band."""
 
 
 def verify_export_bands(
@@ -237,7 +249,7 @@ def verify_export_bands(
                 near_body = cv2.dilate(solid, kernel) != 0
                 collision |= (bodies[near_body] & bit).any()
             if collision:
-                raise ValueError(f"Z band collision on {name} in band {k + 1}")
+                raise BandCollisionError(f"Z band collision on {name} in band {k + 1}")
         if cut:
             bodies |= body
         else:

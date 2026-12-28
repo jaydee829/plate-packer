@@ -6,7 +6,7 @@ Packs pre-supported resin (MSLA) models onto build plates using **true irregular
 
 ## Approach
 
-- **Footprint = vertical shadow**: every triangle of the supported mesh (model + supports + raft) projected onto XY — provably collision-safe.
+- **Footprints** project the supported mesh onto XY for search. Hybrid verification checks the final triangle geometry.
 - **Raster, not vector**: footprints are binary masks; no polygon clipping, so non-manifold meshes are fine.
 - **Collision via FFT cross-correlation**: one convolution per rotation evaluates every translation at once; "doesn't fit" is provable, not a timeout.
 - **Open formats only**: input is supported STL/OBJ (e.g. Lychee "Export 3D Asset"); output is one merged STL per plate.
@@ -38,12 +38,54 @@ Installation requires a platform with a python-fcl 0.7.0.11 wheel, even
 when running with `--no-hybrid`.
 
 For verified multi-plate jobs with positive spacing, consolidation and a
-positive budget, the packer tries one fewer plate. It varies the first two
+positive budget, the packer estimates a stopping target from the lowest
+height band. It reserves enclosed gaps too small for another connected
+body and measures how much must fit inside windows inset by 0, 1.5, 3 and
+3.5 mm. We chose these widths empirically from Tome and synthetic discs.
+They do not change the printer margin. We divide each demand by its
+window area and round the largest ratio up. This practical target can
+stop search above the true minimum for continuous mesh placements.
+
+Above the target, the packer tries one fewer plate at a time. It varies the first two
 pieces and uses successive halving, starting with six sweeps. The first
 layout with at most 1,500 overlapping cells at 0.4 mm goes to coarse-to-fine
-FCL translation and rotation. The threshold scales with cell area. A stalled
-plate gets one automatic group retry. Group selection has only been evaluated
-on one Tome layout and perturbations of it.
+FCL translation and rotation. The threshold scales with cell area. If refinement stalls,
+the solver tries to move the group blocking the easiest escape. If that
+fails, it probes the first blocker and its neighbor for a different group.
+Each retry starts from the same stalled poses and keeps the best mesh score.
+
+If an opening fails, the solver resumes promising alternatives that
+successive halving had set aside. It first revisits the lowest initial
+overlap among orders dropped at the first cut, then ranks the remaining
+orders by best overlap. It can resume up to six orders for 96 more sweeps
+each and try a fresh random walk from the original opening. A retry
+can look up to 12 sweeps beyond its first
+threshold crossing to keep the lowest overlap. Duplicate poses are skipped.
+The defaults allow two group retries per plate and two additional handoffs
+per target. Set `hybrid_group_retries = 1` and `hybrid_opening_retries = 0`
+under `[packing]` to limit the search to a single handoff and one group retry.
+
+To try repairing one remaining plate before changing openings, set
+`hybrid_plate_retries = 3` under `[packing]` (default 0). Each retry
+starts from the original coarse poses of that plate, resets penalties and
+changes the random moves. It sends the best distinct pose from up to 48
+sweeps to mesh refinement. The other plates stay fixed. All plates must
+still pass the combined export checks. This option can add significant
+time outside the coarse budget, including refining later plates to find
+out whether only one stalled.
+
+Set `hybrid_balance = true` to experiment with balance-aware search.
+Rank each opening by its best sum of total overlap and the highest
+individual plate overlap at the same sweep. The handoff limit still
+uses total overlap. When at least three plates are occupied and one
+accounts for more than half the overlap, save the best such candidate
+per opening for any slots left after the preferred search. A timeout
+can still trigger refinement of these saved layouts.
+
+In this mode the most crowded plate goes first. Resolve each stalled
+plate immediately using its configured local retries before proceeding.
+Abandon the opening if any plate remains unresolved. Two plates use
+peak scoring without deferral. A single plate follows the ordinary search.
 
 The initial ordering search and hybrid halving each get 2,700 seconds by
 default. The hybrid clock starts after fine raster packing, includes rotation
@@ -52,9 +94,31 @@ allows 15 minutes for ordering and 30 minutes for halving. Use
 `--hybrid-budget 0` to keep only the raster search. Fine packing, mesh
 refinement and preflight can add minutes, require several GB of RAM and
 temporarily write a second set of STLs. The report records the handoff and
-whether the proposal passed preflight. A rejected proposal leaves the raster
-layout in place with normal export verification. Surface clearance alone is
-insufficient for acceptance.
+any remaining contacts or preflight failures. Accepted reductions share the same
+deadline. Search stops at the target, on exhaustion of alternatives, or
+on timeout. Mesh retries and preflight can add substantial wall time.
+The last accepted layout (or the original raster layout) proceeds to
+export verification.
+
+For hybrid reductions, the packer checks a temporary STL export against the
+bed limits, shadow prediction and requested FCL clearance. It omits nonfinite
+source faces, then compares the remaining input surface to the output.
+An opening caused by omitting invalid faces counts as a source warning.
+Inspect warnings in your slicer. If the remaining finite source was closed
+but the transformed surface opens, acceptance fails. Empty geometry and
+invalid transforms also block acceptance. Using `--no-verify` skips hybrid search.
+
+After refinement, component bounds identify possible containment. A 0.2 mm
+voxel screen checks those pairs in both directions for vertices in possible surface
+cells or enclosed space. Near misses can trigger review at small clearances. When both rafts can fuse, contact at or below the higher
+raft cut is allowed. Unresolved hits block acceptance. Open meshes may leak
+during this screen and slicer repairs can change geometry. Passing the screen
+does not certify printability.
+
+A four-band projection can overlap even when the actual bodies are clear.
+Band collisions are diagnostic only for a hybrid reduction passing these
+checks. The final STL hashes must match the temporary exports exactly.
+Raster fallback and explicit local mesh modes retain their strict checks.
 
 Use `--no-hybrid` for raster packing alone, `--budget 0` for greedy packing,
 or `z_bands = 1` in [packing] for the original XY search. See the

@@ -559,6 +559,7 @@ def pack_command(
             typer.echo(f"Mesh refinement retained the original layout. Candidate checks: {checks}")
         else:
             typer.echo(f"Mesh refinement saved one plate. Checked {checks['pairs_checked']} pairs.")
+    accepted_hashes: list[str] = []
     if skip is None and max(p.plate for p in placements) == 0:
         skip = "already one plate"
     if skip is not None:
@@ -580,6 +581,7 @@ def pack_command(
             band_fields,
             plate_mask,
             monotonic() + cfg.hybrid_budget_s,
+            accepted_hashes=accepted_hashes,
         )
         hybrid_line += f" (hybrid budget {cfg.hybrid_budget_s:g} s)"
         typer.echo(hybrid_line)
@@ -594,7 +596,10 @@ def pack_command(
         transforms.append(
             placement_transform(origins[pl.piece], aff, pl.row, pl.col, res, cfg.plate_mm)
         )
-    plate_files = export_plates(piece_files, placements, transforms, out_dir)
+    if accepted_hashes:
+        plate_files = export_plates(piece_files, placements, transforms, out_dir, finite_only=True)
+    else:
+        plate_files = export_plates(piece_files, placements, transforms, out_dir)
 
     # Stage 5: report, built (and written) BEFORE verification so the mask
     # arrays can be freed ahead of reloading multi-hundred-MB merged plates,
@@ -628,11 +633,23 @@ def pack_command(
     if consolidation_line:
         lines.append(consolidation_line)
     lines.append(hybrid_line)
+    matched = True
+    if accepted_hashes:
+        # Only the identical STL bytes inherit the mesh preflight decision.
+        matched = [file_sha256(path) for path in plate_files] == accepted_hashes
+        lines.append(
+            "Final STLs match hybrid mesh preflight."
+            if matched
+            else "FAILED: Final STL differs from hybrid preflight. Output kept for inspection."
+        )
     report = "\n".join(lines)
     (Path(out_dir) / "report.txt").write_text(report + "\n", encoding="utf-8")
 
     # Stage 6: self-check (subset assertion per plate).
-    if not no_verify:
+    if not matched:
+        typer.echo(lines[-1])
+        raise typer.Exit(code=1)
+    if not accepted_hashes and not no_verify:
         occs = [np.zeros(plate_shape, np.uint8) for _ in plate_files]
         for pl in placements:
             ref = full_masks[pl.piece] if cfg.support_aware else masks[pl.piece]
