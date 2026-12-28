@@ -28,6 +28,8 @@ def test_preserved_walk_can_improve_without_taking_an_easier_free_plate() -> Non
     assert free[-1][1] == 0
     seen = []
     locked = fs._relax(g, start.copy(), 2, 1, 0, seen.append, fixed=True)
+    # Aligned width-three bars share three cells. On a width-four bed
+    # shifting one to the opposite wall achieves the minimum 3 + 3 - 4.
     assert [loss for _, loss in islice(locked, 3)] == [3, 2, 2]
     assert all([p.plate for p in ps] == [0, 1, 1] for ps in seen)
 
@@ -82,8 +84,10 @@ def test_preservation_is_an_explicit_toml_boolean(tmp_path: Path) -> None:
         load_config(config)
 
 
+@pytest.mark.parametrize("balanced", [False, True])
 def test_handoff_before_branch_runs_keeps_it_first_in_reserve(
     monkeypatch: pytest.MonkeyPatch,
+    balanced: bool,
 ) -> None:
     from plate_packer.hybrid import _proposals
 
@@ -108,7 +112,7 @@ def test_handoff_before_branch_runs_keeps_it_first_in_reserve(
 
     monkeypatch.setattr(fs, "_trajectory", trajectory)
     cfg = PackConfig(
-        hybrid_balance=True,
+        hybrid_balance=balanced,
         hybrid_preserve_assignments=True,
         hybrid_opening_retries=1,
         z_bands=1,
@@ -118,3 +122,58 @@ def test_handoff_before_branch_runs_keeps_it_first_in_reserve(
     proposals = list(_proposals(cfg, g, orders, 2, float("inf")))
     assert [[p.plate for p in poses] for poses, _ in proposals] == [[0, 0, 1], [0, 1, 1]]
     assert "assignment fixed from sweep 5" in proposals[1][1]
+
+
+def test_preserved_prefix_includes_a_deferred_sweep(monkeypatch: pytest.MonkeyPatch) -> None:
+    g = bars((3, 3, 3, 1))
+    before = [Placement(i, plate, 0, 0, 0.0) for i, plate in enumerate([0, 0, 1, 2])]
+    early = [replace(before[0], col=1), *before[1:]]
+    after = [before[0], replace(before[1], plate=1), *before[2:]]
+
+    def trajectory(
+        g: Geometry, order: list[int], plates: int, count: int, seed: int, observe: Callable
+    ) -> Iterator:
+        # Only one of three occupied plates has overlap, so the initial
+        # two-cell crossing must be deferred. The transfer follows sweep 1.
+        observe(early)
+        yield None, 2
+        observe(before)
+        yield None, 3
+        while True:
+            observe(after)
+            yield None, 3
+
+    monkeypatch.setattr(fs, "_trajectory", trajectory)
+    jobs = fs.halving(
+        g,
+        fs.first_orders([0, 1, 2, 3]),
+        3,
+        1,
+        2,
+        0,
+        handoff=2,
+        balanced=True,
+        preserve_assignments=True,
+    )
+    first, second, *rest = list(jobs)
+    assert all(t.history == [2, 3, 3] for t in first[1])
+    fork = second[1][-1]
+    assert fork.preserved_at == 1 and len(fork.history) == 5
+    assert fork.history[:2] == [2, 3]
+    assert rest[-1][1][-1].deferred
+
+
+def test_real_competing_walk_replays_the_original_prefix() -> None:
+    masks = [{0.0: np.ones((1, w), np.uint8)} for w in (4, 3, 2, 5, 3, 2, 3, 5)]
+    g = Geometry(masks, masks, masks, np.zeros((1, 7), np.uint8))
+    orders = fs.paired_orders(list(range(8)))
+    rounds = list(
+        fs.halving(g, orders, 3, 1, 2, 0, handoff=1, balanced=True, preserve_assignments=True)
+    )
+    forks = [t for _, rows in rounds for t in rows if t.preserved_at is not None]
+    assert forks
+    for trial in forks:
+        step = trial.preserved_at
+        assert step is not None
+        _, prefix = fs.search(g, trial.order, 3, 1, step, 0)
+        assert trial.history[: step + 1] == prefix

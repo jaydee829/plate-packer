@@ -12,7 +12,7 @@ This file tracks work history and ticket references.
 
 ## Log
 
-### 2026-12-28 — [Assignment preservation](https://github.com/jaydee829/plate-packer/tree/feat/preserve-assignments)
+### 2026-12-28 — [PR #53](https://github.com/jaydee829/plate-packer/pull/53) — Assignment preservation
 
 - In progress. Compare opt-in preservation against balanced halving on Tome seeds 5, 8, 9, 10, 0 and 6, then fresh seeds 11–20. Record full elapsed time and verified exports under identical limits. See ADR-031.
 - Prospective step 2. After local repair stalls, try reversing recent transfers and exchanging one or two residents across plates. Score the affected plates and keep the existing full acceptance checks.

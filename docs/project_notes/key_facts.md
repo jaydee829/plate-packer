@@ -2,6 +2,10 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Preserving assignments (2026-12-28)
+
+- `hybrid_preserve_assignments` defaults to false. [PR #53](https://github.com/jaydee829/plate-packer/pull/53) experiments with one competing assignment at multi-plate promotion cuts, independently of balancing.
+
 ## Balanced hybrid search (2026-12-27)
 
 - `hybrid_balance` defaults to false. It enables peak scoring, deferral on three or more occupied plates and hardest-first refinement. Deferred layouts share the existing handoff cap.
