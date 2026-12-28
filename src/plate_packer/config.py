@@ -24,6 +24,7 @@ class PackConfig:
     hybrid_group_retries: int = 2
     hybrid_plate_retries: int = 0
     hybrid_balance: bool = False
+    hybrid_preserve_assignments: bool = False
     min_improvement: float = 0.005
     patience: int = 30
     seed: int = 0
@@ -67,6 +68,9 @@ def load_config(path: Path | None = None) -> PackConfig:
         hybrid_budget_s=packing.get("hybrid_budget_s", PackConfig.hybrid_budget_s),
         hybrid_opening_retries=packing.get(
             "hybrid_opening_retries", PackConfig.hybrid_opening_retries
+        ),
+        hybrid_preserve_assignments=packing.get(
+            "hybrid_preserve_assignments", PackConfig.hybrid_preserve_assignments
         ),
         hybrid_balance=packing.get("hybrid_balance", PackConfig.hybrid_balance),
         hybrid_plate_retries=packing.get("hybrid_plate_retries", PackConfig.hybrid_plate_retries),
@@ -124,6 +128,8 @@ def _validate(cfg: PackConfig) -> None:
         or cfg.hybrid_budget_s < 0
     ):
         raise ValueError("packing.hybrid_budget_s must be finite and >= 0")
+    if not isinstance(cfg.hybrid_preserve_assignments, bool):
+        raise ValueError("packing.hybrid_preserve_assignments must be a boolean")
     if not isinstance(cfg.hybrid_balance, bool):
         raise ValueError("packing.hybrid_balance must be a boolean")
     for name in ("hybrid_opening_retries", "hybrid_group_retries", "hybrid_plate_retries"):

@@ -746,3 +746,25 @@ adds raster work inside the existing timer. For multiple plates, reject
 any unresolved refinement even with zero retries, including a spacing
 deficit without contact. This can forgo a preflight on an inconclusive
 scan. Every candidate accepted still needs full preflight.
+
+## ADR-031 — Preserve a pre-transfer grouping during halving (2026-12-28)
+
+Seven verified Tome layouts shared the same groups of 9, 11 and 10 pieces.
+They include targeted replays and share an opening. The observation motivates
+an experiment and does not establish a unique feasible assignment. Seed 5
+changed membership on sweep 27. Seeds 0 and 6 held it through handoff.
+
+Under the opt-in hybrid_preserve_assignments flag, keep the state immediately
+before the first transfer of each round for each path. At a cut with at least
+two survivors and no surviving preserved path, consider retained parents in
+rank order except for the final slot. Use that slot for the first saved grouping
+absent from the survivors. Ignore plate numbers when comparing groups. Never
+charge an extra opening or change the original parent's trajectory.
+
+Restart the alternative's penalties and random stream from the configured seed
+at the saved poses. Keep the prefix of its history and count catch-up sweeps
+against the same deadline. Lock membership for this path only, allowing rotation
+and translation. After one round rank it normally. If the parent reaches handoff
+first, try its most recent alternative first on retry within the reserve cap.
+Record the saved sweep even for deferred proposals. Keep ADR-027 validation
+and the single-plate path unchanged. A heuristic stall cannot prove infeasibility.

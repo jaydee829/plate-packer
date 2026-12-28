@@ -68,14 +68,17 @@ def _proposals(
         handoff=limit,
         retries=cfg.hybrid_opening_retries,
         balanced=cfg.hybrid_balance,
+        preserve_assignments=cfg.hybrid_preserve_assignments,
         deadline=deadline,
     ):
         trial = rows[-1]
         if trial.proposal:
             detail = ""
+            if trial.preserved_at is not None:
+                detail += f", assignment fixed from sweep {trial.preserved_at}"
             if cfg.hybrid_balance:
                 loads = plate_losses(geometry, trial.proposal, cfg.z_bands)
-                detail = f", plate cells {[loads[k] for k in sorted(loads)]}"
+                detail += f", plate cells {[loads[k] for k in sorted(loads)]}"
                 if trial.deferred:
                     detail += ", deferred fallback"
             yield (

@@ -87,6 +87,16 @@ plate immediately using its configured local retries before proceeding.
 Abandon the opening if any plate remains unresolved. Two plates use
 peak scoring without deferral. A single plate follows the ordinary search.
 
+Set `hybrid_preserve_assignments = true` under `[packing]` to keep a competing
+grouping during multi-plate halving. At cuts with at least two survivors,
+the search can use the last promotion slot for the state just before a
+leading opening's first transfer that round. The original path continues.
+The alternative can translate and rotate each piece on its assigned plate.
+It competes normally at the next cut. With opening retries enabled, a failed
+parent tries its preserved alternative first. The handoff report identifies
+the saved sweep. Catching up from that sweep takes time from the same coarse
+budget. The option defaults to false and leaves single-plate search unchanged.
+
 The initial ordering search and hybrid halving each get 2,700 seconds by
 default. The hybrid clock starts after fine raster packing, includes rotation
 preparation and is checked between sweeps. For example, `--budget 900 --hybrid-budget 1800`
