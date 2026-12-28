@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2026-12-28 — [PR #52](https://github.com/jaydee829/plate-packer/pull/52) — Tome balanced benchmark
+
+- With balancing and three isolated retries, seed 6 reached three verified plates in 132 minutes versus four in 189. Seeds 5, 8, 9 and 10 verified four plates. Seed 5 needed a memory-managed rerun.
+- No isolated retry cleared its plate in 18 attempts. Seeds 8–10 had no matched baseline. Keep balancing opt-in.
+
 ### 2026-12-27 — [PR #52](https://github.com/jaydee829/plate-packer/pull/52) — Balanced hybrid search
 
 - Added opt-in peak scoring, majority deferral and hardest-first refinement. One-plate searches retain their existing handoff behavior.
