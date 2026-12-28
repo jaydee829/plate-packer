@@ -225,6 +225,7 @@ class _Balance:
         restarted: bool = False,
     ) -> tuple[int, bool]:
         total = history[-1]
+        # Promotion needs the peak even before a path reaches the handoff limit.
         loads = plate_losses(self.g, poses, self.count)
         peak = max(loads.values(), default=0)
         score = total + peak
@@ -264,6 +265,8 @@ def _standby(
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Resume promising discarded openings, then diversify the winner's random moves."""
     emitted = {_pose_key(primary)}
+    # Freeze reserve selection before resuming paths. Only the raw histories
+    # continue to grow because standby does not run another promotion round.
     active = _reserve_orders(orders, ranks, winner, dropped)
     paths[winner] = restart
     histories[winner] = []
@@ -414,6 +417,7 @@ def _rounds(
         for i in active:
             history = histories[i]
             layout = None
+            skip = False
             try:
                 while len(history) <= budget:
                     if deadline is not None and monotonic() >= deadline:
