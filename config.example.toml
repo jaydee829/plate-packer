@@ -12,5 +12,7 @@ hybrid_opening_retries = 2
 hybrid_group_retries = 2
 # Rank by total plus peak overlap and try the most crowded plate first.
 hybrid_balance = false
+# Keep one alternative plate assignment during hybrid halving.
+hybrid_preserve_assignments = false
 # Optional extra 48-sweep walks on a stalled plate.
 hybrid_plate_retries = 0

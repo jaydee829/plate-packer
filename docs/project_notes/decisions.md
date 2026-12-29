@@ -746,3 +746,32 @@ adds raster work inside the existing timer. For multiple plates, reject
 any unresolved refinement even with zero retries, including a spacing
 deficit without contact. This can forgo a preflight on an inconclusive
 scan. Every candidate accepted still needs full preflight.
+
+## ADR-031 — Experimental assignment preservation (2026-12-28)
+
+Provisional pending paired benchmarks. Keep the feature disabled by default.
+
+Seven verified Tome layouts shared the same groups of 9, 11 and 10 pieces.
+They include targeted replays and share an opening. The observation motivates
+an experiment and does not establish a unique feasible assignment. Seed 5
+changed membership on sweep 27. Seeds 0 and 6 held it through handoff.
+
+Under the opt-in hybrid_preserve_assignments flag, keep the state immediately
+before the first transfer of each round for each path. At a cut with at least
+two survivors and no surviving preserved path, consider retained parents in
+rank order except for the final slot. Use that slot for the first saved grouping
+absent from the original survivors, including the candidate in the last
+slot. Ignore plate numbers when comparing groups. Never
+charge an extra opening or change the original parent's trajectory.
+
+Restart the alternative's penalties and random stream from the configured seed
+at the saved poses. Keep the prefix of its history and count catch-up sweeps
+against the same deadline. Both children get credit for the entire common
+prefix when ranking by minimum score, including earlier deferred sweeps.
+This keeps scores comparable to ordinary paths of the same cumulative age.
+Lock membership for this path only, allowing rotation
+and translation. After one round rank it normally. If the parent reaches handoff
+first, try its most recent alternative first on retry. It may displace the
+sixth ordinary reserve to stay within the same cap.
+Record the saved sweep even for deferred proposals. Keep ADR-027 validation
+and the single-plate path unchanged. A heuristic stall cannot prove infeasibility.

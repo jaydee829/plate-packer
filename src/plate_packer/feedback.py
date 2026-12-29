@@ -58,6 +58,7 @@ def _move(
     initial: bool,
     *,
     construct: bool = False,
+    fixed: bool = False,
 ) -> Placement | None:
     i = p.piece
     angles = list(g.full[i])
@@ -65,7 +66,7 @@ def _move(
         rng.shuffle(angles)
     if not initial:
         angles = [p.angle, *[a for a in angles if a != p.angle][:5]]
-    order = list(range(plates))
+    order = [p.plate] if fixed else list(range(plates))
     if not construct:
         rng.shuffle(order)
     best = None
