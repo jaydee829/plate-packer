@@ -402,7 +402,12 @@ def _iterative(
 
 @dataclass
 class GroupResult:
-    """Best proposal and diagnostics for the optional group retry."""
+    """Best proposal and diagnostics for the optional group retry.
+
+    The blocker in ``pair`` belongs to ``poses``. The original blocker in
+    ``first_pair`` belongs to ``first`` and guides group selection. A missing
+    blocker alone cannot establish clearance. Use ``clear`` for that check.
+    """
 
     poses: list[Placement]
     first: list[Placement]
@@ -412,6 +417,7 @@ class GroupResult:
     attempts: list[list[int]] = field(default_factory=list)
     has_contact: bool = False
     clear: bool = False
+    first_pair: tuple[int, int] | None = None
 
 
 def _solve_iterative(
@@ -447,7 +453,7 @@ def refine_with_groups(
     if len({p.plate for p in poses}) != 1 or len({p.piece for p in poses}) != len(poses):
         raise ValueError("Expected one plate with distinct pieces")
     first = _solve_iterative(files, poses, cfg, fulls, origins, rafts)
-    result = GroupResult(first.poses, first.poses, first.pair, [], None)
+    result = GroupResult(first.poses, first.poses, first.pair, [], None, first_pair=first.pair)
     result.has_contact = first.has_contact
     result.clear = first.score[1] == 0
     if first.pair is None or max_groups == 0:
@@ -495,6 +501,7 @@ def refine_with_groups(
         if retry.score < best and (np.isfinite(best[0]) or retry.score[1] == 0):
             result.poses, result.group, result.seed = retry.poses, group, seed
             best = retry.score
+            result.pair = retry.pair
             result.has_contact = retry.has_contact
             result.clear = best[1] == 0
         if best[1] == 0 or len(result.attempts) >= max_groups:

@@ -12,6 +12,12 @@ This file tracks project bugs, their root causes, solutions, and prevention stra
 
 ## Log
 
+### 2027-01-02 — Stale mesh blocker after group reseating
+
+- On Tome seed 10, plate 2 reported pieces 19 and 20 after a better retry moved the only contact to pieces 3 and 27. Even a clear retry could report the original contact.
+- Group selection kept the first pair when it replaced the poses. The winning trial now supplies `pair` alongside its poses and clearance flags. `first_pair` preserves the initial blocker for audits.
+- Regression tests cover a changed blocker, a later losing retry and a clear FCL result. Use `clear` to check spacing because an incomplete scan can also lack a pair.
+
 ### 2026-12-28 — Tome seed 5 memory pressure on deferred plate 3
 
 - With balanced hybrid search and three isolated retries, the first local retry on the second opening hit a NumPy allocation failure. The four-plate fallback verified. Another run exited with Windows code 3221226505 at the same stage.
