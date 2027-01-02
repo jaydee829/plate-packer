@@ -746,3 +746,28 @@ adds raster work inside the existing timer. For multiple plates, reject
 any unresolved refinement even with zero retries, including a spacing
 deficit without contact. This can forgo a preflight on an inconclusive
 scan. Every candidate accepted still needs full preflight.
+
+## ADR-032 — Retain two layouts during iterative mesh refinement (2027-01-02)
+
+On Tome seed 10 a plate with two short gaps missed spacing by 0.415 mm
+in total. A fine pass reduced the shortfall to 0.202 mm across five pairs.
+ADR-022 discarded that intermediate pose because it had more violations.
+
+With `mesh_checkpoints` enabled, keep both rankings within each iterative
+solve. Compare contacts first. The primary then minimizes failing pair count
+and summed shortfall. The alternate compares those last two in reverse.
+Score complete scans only. Save the snapped poses, their actual rigid
+motions and the blocking pair together. An incomplete probe cannot replace
+a scored layout. The alternate is available for diagnostics when distinct.
+
+After the ordinary four levels stall, try up to 12 steps from the primary
+with shared slack, then up to 10 from the current alternate with per-pair
+slack if it differs from the primary. Each pass starts with empty constraint
+history and reuses the same mesh trees. Use the smaller planning buffer
+of 0.55 grid cells and keep the original spacing and bed checks intact.
+Stop on clearance. Otherwise the primary still determines the returned
+poses and blocker. Each group reseating starts its own bounded search.
+
+These extra steps add time outside the coarse search budget. Keep the
+option off by default pending paired measurements. Full preflight and
+export verification still determine acceptance under ADR-027.

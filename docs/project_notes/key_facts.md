@@ -2,6 +2,10 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Iterative mesh checkpoints (2027-01-02)
+
+- Set `mesh_checkpoints = true` in `[packing]` to enable the two extra passes in ADR-032. It defaults to false. The group audit includes `deficit_checkpoint` when the selected solve retained a distinct alternative.
+
 ## Balanced hybrid search (2026-12-27)
 
 - `hybrid_balance` defaults to false. It enables peak scoring, deferral on three or more occupied plates and hardest-first refinement. Deferred layouts share the existing handoff cap.

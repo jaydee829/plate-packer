@@ -10,6 +10,8 @@ hybrid_budget_s = 2700
 # Additional handoffs per target and group reseatings per stalled plate.
 hybrid_opening_retries = 2
 hybrid_group_retries = 2
+# Try extra mesh steps from the fewest short gaps and smallest total shortfall.
+mesh_checkpoints = false
 # Rank by total plus peak overlap and try the most crowded plate first.
 hybrid_balance = false
 # Optional extra 48-sweep walks on a stalled plate.

@@ -141,9 +141,10 @@ def _step(
     *,
     scale: tuple[float, float] | None = None,
     separate: bool = False,
+    fine: bool = False,
 ) -> np.ndarray | None:
     # Variables are absolute poses, worst spacing deficit and absolute changes.
-    buffer = (1.5 if scale else 0.55) * cfg.working_res_mm
+    buffer = (1.5 if scale and not fine else 0.55) * cfg.working_res_mm
     n = x.size
     rows = []
     rhs = []
@@ -303,10 +304,23 @@ def _snap(
 
 
 @dataclass
-class _Trial:
+class MeshCheckpoint:
+    """One fully scored layout with contacts, failing pairs and total deficit in mm."""
+
     poses: list[Placement]
     score: tuple[float, float, float]
     pair: tuple[int, int] | None
+
+    @property
+    def deficit_rank(self) -> tuple[float, float, float]:
+        """Keep contact count first even when minimizing total shortfall."""
+        contacts, failures, deficit = self.score
+        return contacts, deficit, failures
+
+
+@dataclass
+class _Trial(MeshCheckpoint):
+    deficit_checkpoint: MeshCheckpoint | None = None
 
     @property
     def has_contact(self) -> bool:
@@ -335,12 +349,27 @@ def _iterative(
     incumbent = np.zeros((len(bodies), 3))
     rank = (np.inf, np.inf, np.inf)
     stalled = None
-    for level, (mm, deg, rounds) in enumerate(
-        ((1.6, 3.0, 12), (0.65, 1.0, 10), (0.25, 0.3, 8), (0.1, 0.08, 6))
-    ):
+    smallest: MeshCheckpoint | None = None
+    smallest_motion = incumbent
+
+    def result() -> _Trial:
+        alternate = smallest if smallest is not None and smallest.poses != best else None
+        return _Trial(best, rank, stalled, alternate)
+
+    levels = ((1.6, 3.0, 12), (0.65, 1.0, 10), (0.25, 0.3, 8), (0.1, 0.08, 6))
+    # Use the same full mesh trees and absolute motion limits. Only the
+    # search margin and step sizes shrink, never the required spacing.
+    extra = ((0.3, 0.55, 12), (0.1, 0.08, 10)) if cfg.mesh_checkpoints else ()
+    for level, (mm, deg, rounds) in enumerate(levels + extra):
+        fine = level >= len(levels)
         history = []
         x = incumbent
         candidate = best
+        if level == len(levels) + 1:
+            # The first fine pass can itself uncover a new deficit minimum.
+            if smallest is None or smallest.poses == best:
+                break
+            candidate, x = smallest.poses, smallest_motion
         for step in range(rounds + 1):
             boxes = []
             for body, delta in zip(bodies, x, strict=True):
@@ -352,6 +381,7 @@ def _iterative(
             worst = cfg.spacing_mm
             blocking = None
             deficit = 0.0
+            complete = True
             for i, j in combinations(range(len(bodies)), 2):
                 lo, hi = boxes[i]
                 low, high = boxes[j]
@@ -368,9 +398,13 @@ def _iterative(
                     # The initial pair may be too deeply embedded for a separating
                     # probe. Preserve the contact for a discrete retry, without
                     # attributing a later failed probe to an earlier incumbent.
+                    if smallest is not None:
+                        # Abandon this move, leaving both scored starts available.
+                        complete = False
+                        break
                     if stalled is None and pair.contact:
                         stalled = (poses[i].piece, poses[j].piece)
-                    return _Trial(best, rank, stalled)
+                    return result()
                 grad, gap = plane
                 if pair.contact:
                     contacts += 1
@@ -382,22 +416,39 @@ def _iterative(
                 deficit += max(0.0, cfg.spacing_mm - gap)
                 if gap < cfg.spacing_mm + 2 * mm + 1:
                     planes.append((grad, float(gap - grad @ x.ravel())))
+            if not complete:
+                break
             score = (contacts, failed, deficit)
             if score < rank:
                 rank, incumbent, best, stalled = score, x, candidate, blocking
             if not failed:
                 return _Trial(candidate, score, None)
+            if cfg.mesh_checkpoints:
+                current = MeshCheckpoint(candidate, score, blocking)
+                if smallest is None or current.deficit_rank < smallest.deficit_rank:
+                    # _snap creates a fresh array. Keep its crop-corrected
+                    # motion with the poses rather than reconstructing deltas.
+                    smallest, smallest_motion = current, x
             if step == rounds:
                 break
             history.append(planes)
-            y = _step(bodies, cfg, x, history[-4:], step, scale=(mm, deg), separate=level > 0)
+            y = _step(
+                bodies,
+                cfg,
+                x,
+                history[-4:],
+                step,
+                scale=(mm, deg),
+                separate=level not in (0, len(levels)),
+                fine=fine,
+            )
             if y is None:
                 break
             proposal, actual = _snap(bodies, poses, cfg, fulls, origins, y)
             if proposal == candidate:
                 break
             candidate, x = proposal, actual
-    return _Trial(best, rank, stalled)
+    return result()
 
 
 @dataclass
@@ -407,6 +458,8 @@ class GroupResult:
     The blocker in ``pair`` belongs to ``poses``. The original blocker in
     ``first_pair`` belongs to ``first`` and guides group selection. A missing
     blocker alone cannot establish clearance. Use ``clear`` for that check.
+    A distinct minimum-shortfall layout from the selected solve is saved
+    in ``deficit_checkpoint`` when the experiment is enabled.
     """
 
     poses: list[Placement]
@@ -418,6 +471,7 @@ class GroupResult:
     has_contact: bool = False
     clear: bool = False
     first_pair: tuple[int, int] | None = None
+    deficit_checkpoint: MeshCheckpoint | None = None
 
 
 def _solve_iterative(
@@ -454,6 +508,7 @@ def refine_with_groups(
         raise ValueError("Expected one plate with distinct pieces")
     first = _solve_iterative(files, poses, cfg, fulls, origins, rafts)
     result = GroupResult(first.poses, first.poses, first.pair, [], None, first_pair=first.pair)
+    result.deficit_checkpoint = first.deficit_checkpoint
     result.has_contact = first.has_contact
     result.clear = first.score[1] == 0
     if first.pair is None or max_groups == 0:
@@ -502,6 +557,7 @@ def refine_with_groups(
             result.poses, result.group, result.seed = retry.poses, group, seed
             best = retry.score
             result.pair = retry.pair
+            result.deficit_checkpoint = retry.deficit_checkpoint
             result.has_contact = retry.has_contact
             result.clear = best[1] == 0
         if best[1] == 0 or len(result.attempts) >= max_groups:
