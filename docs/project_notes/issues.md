@@ -12,6 +12,12 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2027-01-02 — [PR #58](https://github.com/jaydee829/plate-packer/pull/58) — Two mesh checkpoints
+
+- Added opt-in `mesh_checkpoints` to retain and retry the fewest failing pairs and the smallest summed shortfall. Both favor fewer contacts. Export rules remain unchanged.
+- Replayed Tome seed 10 from the saved joint wing adjustment on plate 2. At 0.5 mm spacing, separate 55-pair audits found zero contacts for both layouts. The primary missed by 0.415 mm over two gaps. The alternate missed by 0.251 mm over five. The accepted count stayed at four plates.
+- The alternate retry raised its minimum gap from 0.411 to 0.427 mm but improved total shortfall by less than 0.001 mm. Neither checkpoint reached the 0.202 mm total shortfall observed transiently in the earlier standalone fine pass.
+
 ### 2027-01-02 — [PR #57](https://github.com/jaydee829/plate-packer/pull/57) — Mesh retry blocker reporting
 
 - Keep the reported blocker aligned with the selected poses and preserve the original pair for group diagnostics. This fixes the stale label seen on Tome seed 10 without changing the search.
