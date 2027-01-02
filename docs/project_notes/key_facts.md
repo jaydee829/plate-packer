@@ -2,6 +2,10 @@
 
 This file tracks important project configuration, constants, and environment details.
 
+## Hybrid opening diversity (2027-01-02)
+
+- Set `hybrid_diverse_openings = true` in `[packing]` to try ADR-033. It defaults to false. Handoff reports include the independent seed when the selected path kept each part on its initial plate.
+
 ## Iterative mesh checkpoints (2027-01-02)
 
 - Set `mesh_checkpoints = true` in `[packing]` to enable the two extra passes in ADR-032. It defaults to false. The group audit includes `deficit_checkpoint` when the selected solve retained a distinct alternative.

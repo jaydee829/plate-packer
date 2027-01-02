@@ -68,14 +68,17 @@ def _proposals(
         handoff=limit,
         retries=cfg.hybrid_opening_retries,
         balanced=cfg.hybrid_balance,
+        diverse=cfg.hybrid_diverse_openings,
         deadline=deadline,
     ):
         trial = rows[-1]
         if trial.proposal:
             detail = ""
+            if trial.fixed_seed is not None:
+                detail += f", fixed opening seed {trial.fixed_seed}"
             if cfg.hybrid_balance:
                 loads = plate_losses(geometry, trial.proposal, cfg.z_bands)
-                detail = f", plate cells {[loads[k] for k in sorted(loads)]}"
+                detail += f", plate cells {[loads[k] for k in sorted(loads)]}"
                 if trial.deferred:
                     detail += ", deferred fallback"
             yield (
