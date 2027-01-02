@@ -771,3 +771,21 @@ poses and blocker. Each group reseating starts its own bounded search.
 These extra steps add time outside the coarse search budget. Keep the
 option off by default pending paired measurements. Full preflight and
 export verification still determine acceptance under ADR-027.
+
+## ADR-033 — Diversify distinct hybrid openings (2027-01-02)
+
+Two orders can construct the same layout and then spend the same seed on
+identical moves. Compare piece identities, positions and angles with plate
+labels normalized before the first sweep. Keep different poses even if the
+piece groups match.
+
+After the first batch, rank distinct starts by initial score times best
+score so far (lower wins). Use the same peak adjustment as promotion.
+For each duplicate slot, give a different high-ranked start one extra
+path from its original poses with a separate seed and fixed plate membership.
+With no duplicates, allow one extra first batch. The unrestricted parent
+still competes. Preserve immediate handoffs, the survivor cap and the
+existing retry limits. Bypass this option on one plate.
+
+Keep this opt-in until paired runs establish whether the extra first-round
+work and changed promotions improve verified plate counts across seeds.

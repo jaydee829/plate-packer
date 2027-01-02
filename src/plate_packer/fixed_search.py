@@ -3,6 +3,7 @@
 from collections import Counter
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, replace
+from itertools import chain
 from random import Random
 from time import monotonic
 
@@ -106,6 +107,8 @@ def _relax(
     count: int,
     seed: int,
     observe: Callable[[list[Placement]], None] | None = None,
+    *,
+    fixed: bool = False,
 ) -> Iterator[tuple[list[Placement] | None, int]]:
     penalties: Counter[Key] = Counter()
     rng = Random(seed)
@@ -140,7 +143,7 @@ def _relax(
             _penalize(penalties, errors)
         pair = rng.choices(list(errors), weights=list(errors.values()))[0]
         i = rng.choice(pair[:2])
-        candidate = _move(g, ps, ps[i], plates, count, penalties, rng, False)
+        candidate = _move(g, ps, ps[i], plates, count, penalties, rng, False, fixed=fixed)
         if candidate is not None:
             ps[i] = candidate
             errors = conflicts(g, ps, count)
@@ -171,6 +174,7 @@ class Trial:
     proposal: list[Placement] | None = None
     restarted: bool = False
     deferred: bool = False
+    fixed_seed: int | None = None
 
 
 def _pose_key(poses: list[Placement]) -> tuple:
@@ -223,6 +227,7 @@ class _Balance:
         poses: list[Placement],
         limit: int | None,
         restarted: bool = False,
+        fixed_seed: int | None = None,
     ) -> tuple[int, bool]:
         total = history[-1]
         # Promotion needs the peak even before a path reaches the handoff limit.
@@ -231,7 +236,7 @@ class _Balance:
         score = total + peak
         if len(loads) < 3 or 2 * peak <= total or limit is None or total > limit:
             return score, False
-        key = (tuple(order), restarted)
+        key = (tuple(order), restarted, fixed_seed)
         if key not in self.deferred or score < self.deferred[key][0]:
             self.deferred[key] = (
                 score,
@@ -242,6 +247,7 @@ class _Balance:
                     proposal=poses.copy(),
                     restarted=restarted,
                     deferred=True,
+                    fixed_seed=fixed_seed,
                 ),
             )
         return score, True
@@ -262,12 +268,14 @@ def _standby(
     restart: Iterator[tuple[list[Placement] | None, int]],
     balance: _Balance | None,
     ranks: list[list[int]],
+    fixed_seeds: dict[int, int],
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Resume promising discarded openings, then diversify the winner's random moves."""
     emitted = {_pose_key(primary)}
     # Freeze reserve selection before resuming paths. Only the raw histories
     # continue to grow because standby does not run another promotion round.
     active = _reserve_orders(orders, ranks, winner, dropped)
+    fixed_seeds.pop(winner, None)
     paths[winner] = restart
     histories[winner] = []
     active.append(winner)
@@ -289,7 +297,7 @@ def _standby(
             score, skip = loss, False
             if balance and loss <= handoff:
                 score, skip = balance.assess(
-                    orders[i], history, layout or observed, handoff, i == winner
+                    orders[i], history, layout or observed, handoff, i == winner, fixed_seeds.get(i)
                 )
             if loss <= handoff and not skip and score < best_score:
                 best_score = score
@@ -301,6 +309,7 @@ def _standby(
                     history.copy(),
                     proposal=layout or observed.copy(),
                     restarted=i == winner,
+                    fixed_seed=fixed_seeds.get(i),
                 )
             if layout is not None:
                 break
@@ -333,6 +342,7 @@ def halving(
     retries: int = 0,
     deadline: float | None = None,
     balanced: bool = False,
+    diverse: bool = False,
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Try balanced handoffs first, then fill unused slots from saved proposals."""
     balance = _Balance(g, count) if balanced and plates > 1 and handoff is not None else None
@@ -349,6 +359,7 @@ def halving(
         retries=retries,
         deadline=deadline,
         balance=balance,
+        diverse=diverse and plates > 1 and handoff is not None and len(orders) > 1,
     )
     if balance is None:
         yield from rounds
@@ -383,6 +394,7 @@ def _rounds(
     retries: int = 0,
     deadline: float | None = None,
     balance: _Balance | None = None,
+    diverse: bool = False,
 ) -> Iterator[tuple[int, list[Trial]]]:
     """Double cumulative rounds while retaining the better half, rounded up.
 
@@ -402,19 +414,59 @@ def _rounds(
     def capture(ps: list[Placement]) -> None:
         observed[:] = ps
 
-    paths = [
-        _trajectory(g, o, plates, count, seed, capture if handoff is not None else None)
-        for o in orders
-    ]
+    orders = orders.copy()
+    width = len(orders)
+    seen: set[tuple] = set()
+    starts: dict[int, list[Placement]] = {}
+    fixed_seeds: dict[int, int] = {}
+    duplicates: set[int] = set()
+
+    def opening(i: int) -> Iterator[tuple[list[Placement] | None, int]]:
+        path = _trajectory(
+            g, orders[i], plates, count, seed, capture if handoff is not None else None
+        )
+        if diverse:
+            # Pull only the constructed state. Even standby paths must skip
+            # equivalent openings before paying for their first sweep.
+            layout, loss = next(path)
+            start = layout or observed
+            key = _pose_key(start)
+            if key in seen:
+                duplicates.add(i)
+                return
+            seen.add(key)
+            starts[i] = start.copy()
+            yield layout, loss
+        yield from path
+
+    paths = [opening(i) for i in range(width)]
     histories: list[list[int]] = [[] for _ in orders]
     ranks: list[list[int]] = [[] for _ in orders]
-    active = list(range(len(orders)))
+
+    def siblings(eligible: list[int]) -> Iterator[int]:
+        # Run after all first batches. The product rewards both a good
+        # construction and a low early minimum, under the same ranking
+        # (raw or peak-adjusted) as the unrestricted paths.
+        ranked = sorted(eligible, key=lambda i: (ranks[i][0] * min(ranks[i]), min(ranks[i]), i))
+        for parent in ranked[: max(1, len(duplicates))]:
+            i = len(paths)
+            # Separate streams from the main seed and its seed+1 retry.
+            branch_seed = Random(f"fixed:{seed}:{orders[parent]}").getrandbits(63)
+            fixed_seeds[i] = branch_seed
+            orders.append(orders[parent])
+            paths.append(_relax(g, starts[parent], plates, count, branch_seed, capture, fixed=True))
+            histories.append([])
+            ranks.append([])
+            yield i
+
+    active = list(range(width))
     dropped: list[int] = []
     budget = initial
     while active:
         rows: list[Trial] = []
         eligible = []
-        for i in active:
+        extra = siblings(eligible) if diverse and budget == initial else ()
+        for i in chain(active, extra):
             history = histories[i]
             layout = None
             skip = False
@@ -422,12 +474,21 @@ def _rounds(
                 while len(history) <= budget:
                     if deadline is not None and monotonic() >= deadline:
                         return
-                    layout, loss = next(paths[i])
+                    state = next(paths[i], None)
+                    if state is None:
+                        if i not in duplicates:
+                            raise RuntimeError("opening ended without a layout")
+                        break
+                    layout, loss = state
                     history.append(loss)
                     score, skip = loss, False
                     if balance:
                         score, skip = balance.assess(
-                            orders[i], history, layout or observed, handoff
+                            orders[i],
+                            history,
+                            layout or observed,
+                            handoff,
+                            fixed_seed=fixed_seeds.get(i),
                         )
                     ranks[i].append(score)
                     if handoff is not None and loss <= handoff and not skip:
@@ -437,12 +498,22 @@ def _rounds(
                             verify(layout)
                         break
             except ValueError as exc:
-                row = Trial(orders[i], None, history.copy(), str(exc))
+                row = Trial(
+                    orders[i], None, history.copy(), str(exc), fixed_seed=fixed_seeds.get(i)
+                )
             else:
+                if i in duplicates:
+                    continue
                 if handoff is not None and history[-1] <= handoff and not skip:
                     # Even a coarse zero needs independent fine and mesh validation.
                     rows.append(
-                        Trial(orders[i], None, history.copy(), proposal=layout or observed.copy())
+                        Trial(
+                            orders[i],
+                            None,
+                            history.copy(),
+                            proposal=layout or observed.copy(),
+                            fixed_seed=fixed_seeds.get(i),
+                        )
                     )
                     paused = monotonic()
                     yield budget, rows
@@ -466,10 +537,11 @@ def _rounds(
                             _trajectory(g, orders[i], plates, count, seed + 1, capture),
                             balance,
                             ranks,
+                            fixed_seeds,
                         )
                     return
                 eligible.append(i)
-                row = Trial(orders[i], layout, history.copy())
+                row = Trial(orders[i], layout, history.copy(), fixed_seed=fixed_seeds.get(i))
             rows.append(row)
             if report is not None:
                 report(budget, row)
@@ -477,7 +549,7 @@ def _rounds(
         if len(active) == 1 or any(row.layout is not None for row in rows):
             return
         eligible.sort(key=lambda i: (min(ranks[i]), ranks[i][-1], i))
-        active = eligible[: (len(eligible) + 1) // 2]
+        active = eligible[: (min(width, len(eligible)) + 1) // 2]
         if budget == initial:
             dropped = eligible[len(active) :]
         budget *= 2
