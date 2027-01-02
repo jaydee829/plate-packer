@@ -27,8 +27,10 @@ def test_blocker_becomes_new_escape_pair() -> None:
     assert len({tuple(group) for group in groups}) == len(groups)
 
 
-def test_group_retry_uses_original_stall_and_stops_when_clear(
+@pytest.mark.parametrize("clears", [True, False])
+def test_group_retry_reports_blocker_for_best_poses(
     monkeypatch: pytest.MonkeyPatch,
+    clears: bool,
 ) -> None:
     poses = [Placement(i, 0, 0, 5 * i, 0.0) for i in range(4)]
     masks = [np.ones((4, 4), np.uint8)] * 4
@@ -36,11 +38,13 @@ def test_group_retry_uses_original_stall_and_stops_when_clear(
 
     def solve(files: list, ps: list[Placement], *args: object) -> opt._Trial:
         visited.append(ps)
-        return (
-            opt._Trial(ps, (0, 0, 0.0), None)
-            if len(visited) == 3
-            else opt._Trial(ps, (1, 1, 1.0), (0, 1))
-        )
+        if len(visited) == 1:
+            return opt._Trial(ps, (2, 2, 1.0), (0, 1))
+        if len(visited) == 2:
+            return opt._Trial(ps, (1, 1, 0.5), (2, 3))
+        if clears:
+            return opt._Trial(ps, (0, 0, 0.0), None)
+        return opt._Trial(ps, (1, 2, 0.8), (1, 2))
 
     def reseed(g: Geometry, ps: list[Placement], group: list[int], count: int) -> list[Placement]:
         assert ps == poses
@@ -61,9 +65,12 @@ def test_group_retry_uses_original_stall_and_stops_when_clear(
         np.zeros((25, 25), np.uint8),
         max_groups=3,
     )
-    assert result.clear and not result.has_contact
-    assert len(visited) == 3 and result.group == [2, 1]
-    assert result.poses[0].row == 2 and result.attempts == [[1, 0], [2, 1]]
+    assert result.poses[0].row == (2 if clears else 1)
+    assert result.pair == (None if clears else (2, 3))
+    assert result.first_pair == (0, 1)
+    assert result.clear == clears and result.has_contact != clears
+    assert result.group == ([2, 1] if clears else [1, 0])
+    assert result.attempts == ([[1, 0], [2, 1]] if clears else [[1, 0], [2, 1], [3, 2]])
 
 
 def test_retry_resumes_eliminated_opening_and_keeps_best_crossing(

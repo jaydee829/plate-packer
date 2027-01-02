@@ -87,7 +87,8 @@ def test_deep_contact_without_distance_witness_can_still_restart(tmp_path: Path)
     result = refine_with_groups(
         files, poses, *params, masks, [m * 3 for m in masks], np.zeros((160, 320), np.uint8)
     )
-    assert result.pair == (0, 1) and set(result.group) == {0, 1}
+    assert result.clear and result.pair is None
+    assert result.first_pair == (0, 1) and set(result.group) == {0, 1}
     assert check_print(files, result.poses, *params, np.array([1.0]))["ok"]
 
 
