@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2027-01-02 — [PR #57](https://github.com/jaydee829/plate-packer/pull/57) — Mesh retry blocker reporting
+
+- Keep the reported blocker aligned with the selected poses and preserve the original pair for group diagnostics. This fixes the stale label seen on Tome seed 10 without changing the search.
+- Verified the switch to a different pair, rejection of a worse retry and clearance of a real mesh contact.
+
 ### 2026-12-28 — [PR #52](https://github.com/jaydee829/plate-packer/pull/52) — Tome balanced benchmark
 
 - With balancing and three isolated retries, seed 6 reached three verified plates in 132 minutes versus four in 189. Seeds 5, 8, 9 and 10 verified four plates. Seed 5 needed a memory-managed rerun.
