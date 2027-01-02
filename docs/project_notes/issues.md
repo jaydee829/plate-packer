@@ -12,6 +12,11 @@ This file tracks work history and ticket references.
 
 ## Log
 
+### 2027-01-02 — [PR #59](https://github.com/jaydee829/plate-packer/pull/59) — Hybrid opening diversity
+
+- Added opt-in pose deduplication and independent fixed-assignment paths from promising constructions. The parent can still transfer parts. This experiment is independent of [PR #53](https://github.com/jaydee829/plate-packer/pull/53).
+- Started the six-seed Tome 30 diagnostic on fc0bad3 with four bands, 0.5 mm spacing, balancing on and mesh checkpoints off. Test seeds 8, 9 and 10 first, then check 0, 5 and 6 against the previous runs.
+
 ### 2027-01-02 — [PR #58](https://github.com/jaydee829/plate-packer/pull/58) — Two mesh checkpoints
 
 - Added opt-in `mesh_checkpoints` to retain and retry the fewest failing pairs and the smallest summed shortfall. Both favor fewer contacts. Export rules remain unchanged.
